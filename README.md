@@ -40,3 +40,44 @@ For optional LLM summaries, install `requirements-llm.txt` and set `OPENAI_API_K
 Add real data connectors with explicit user authorization, durable event storage, a supervised category classifier evaluated on held-out merchant records, and user-specific anomaly baselines. These are planned features, not current capabilities.
 
 MIT licensed.
+
+## Meeting workflow demo (local)
+
+The separate meeting workflow demonstrates a practical human-in-the-loop automation:
+explicitly tagged meeting notes become tasks or decisions, duplicate imports are
+ignored, and missing owners/deadlines and decisions are routed to review. It uses
+a deterministic parser, **not an LLM**; unstructured lines are reported for manual
+review instead of guessing. No information is sent to an external service.
+
+```bash
+python workflow_cli.py preview demo data/meeting_notes_example.txt
+python workflow_cli.py import demo data/meeting_notes_example.txt
+python workflow_cli.py report --as-of 2027-01-16
+# Copy an item_id from the report:
+python workflow_cli.py review ITEM_ID approve --actor Reviewer
+python workflow_cli.py audit ITEM_ID
+```
+
+Notes format: `TASK: Collect proposal | owner=Alex | due=2027-01-15`.
+Use `DECISION:` for approval requests. Owner and due date may be omitted;
+those items are flagged. Dates use YYYY-MM-DD. Approving a review opens
+the record for tracking, without performing any external business action.
+Use `reject` to dismiss a review and `complete` to close an open item.
+
+The default local SQLite database is `workflow.sqlite3` (ignored by Git).
+Use `--db PATH` before the command to select another database. The preview
+command never creates a database. Reimporting the same meeting ID and exact
+item fields preserves status; changed fields create a new item
+rather than silently overwriting existing records. Actor names are an audit
+label, not an authenticated identity. This is a single-user local prototype;
+do not store confidential meeting notes without appropriate access controls.
+
+Open the Meeting Workflow page in the Streamlit dashboard to preview
+extraction, review flags and downloadable JSON. It does not write tasks to
+the database. The CLI provides persistence, status transitions, follow-up
+reports, and audit history.
+
+The async message bus now tracks delivered and dropped events and allows
+slow subscribers to time out independently. Optional email LLM calls use
+an async timeout and fall back to local summaries; set OPENAI_MODEL to
+override the default model.
