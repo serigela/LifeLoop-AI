@@ -28,3 +28,13 @@ class ParserTests(unittest.TestCase):
         second = parse_notes("m2", notes)
         self.assertEqual(len(first.items), 1)
         self.assertNotEqual(first.items[0].item_id, second.items[0].item_id)
+
+    def test_numbered_action_items_bullets_and_bom(self):
+        result = parse_notes("meeting", "\ufeff1. ACTION ITEM: Review quote | owner=A\n• TASK: Follow up")
+        self.assertEqual([item.kind for item in result.items], ["task", "task"])
+        self.assertEqual(result.warnings, ())
+
+    def test_overlong_fields_are_flagged(self):
+        result = parse_notes("meeting", "TASK: " + "a" * 1001)
+        self.assertEqual(result.items, ())
+        self.assertEqual(len(result.warnings), 1)
