@@ -5,7 +5,7 @@ import re
 
 from workflow.models import WorkItem
 
-_TAG = re.compile(r"^\s*(?:[-*]\s*)?(TASK|DECISION):\s*(.*)$", re.I)
+_TAG = re.compile(r"^\s*(?:[-*•]\s*|\d+[.)]\s*)?(TASK|ACTION ITEM|DECISION):\s*(.*)$", re.I)
 
 
 @dataclass(frozen=True)
@@ -15,12 +15,14 @@ class ParseResult:
 
 
 def parse_notes(meeting_id: str, notes: str) -> ParseResult:
-    if not meeting_id.strip():
+    if not isinstance(meeting_id, str) or not meeting_id.strip() or len(meeting_id.strip()) > 200:
         raise ValueError("meeting ID is required")
+    if not isinstance(notes, str):
+        raise ValueError("notes must be text")
     if len(notes) > 100_000:
         raise ValueError("notes exceed the 100,000 character limit")
     items, warnings, seen = [], [], set()
-    for line_number, line in enumerate(notes.splitlines(), 1):
+    for line_number, line in enumerate(notes.lstrip("\ufeff").splitlines(), 1):
         if not line.strip():
             continue
         match = _TAG.match(line)
@@ -41,7 +43,7 @@ def parse_notes(meeting_id: str, notes: str) -> ParseResult:
             due = date.fromisoformat(due_text) if due_text else None
             if due_text and due.isoformat() != due_text:
                 raise ValueError("deadline must be YYYY-MM-DD")
-            item = WorkItem(meeting_id.strip(), kind.lower(), title, line.strip(),
+            item = WorkItem(meeting_id.strip(), ("task" if kind.upper() == "ACTION ITEM" else kind.lower()), title, line.strip(),
                             metadata.get("owner") or None, due)
         except ValueError as exc:
             warnings.append(f"Line {line_number}: {exc}; review manually")
