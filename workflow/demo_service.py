@@ -1,7 +1,7 @@
 """A small local application layer shared by the browser demo and HTTP tests."""
 from datetime import date
 from workflow.candidates import validate_candidates
-from workflow.demo_data import demo_meetings
+from workflow.demo_data import demo_meetings, proposal_example
 from workflow.digest import reminder_digest
 from workflow.metrics import workflow_metrics
 from workflow.parser import parse_notes
@@ -27,8 +27,9 @@ def extraction(payload):
 
 
 class DemoService:
-    def __init__(self, path, *, today=None):
+    def __init__(self, path, *, today=None, disposable=False):
         self.path = path
+        self.disposable = disposable
         self.today = today or date.today()
         # Initialize the database once before serving concurrent requests.
         with WorkflowStore(path):
@@ -42,6 +43,19 @@ class DemoService:
 
     def sample(self):
         return demo_meetings(self.today)["incoming"]
+
+    def proposal_sample(self):
+        return proposal_example(self.today)
+
+    def reset(self, payload):
+        if not self.disposable:
+            raise ValueError("Reset is available only in the disposable demo.")
+        if payload.get("confirm") is not True:
+            raise ValueError("Confirm reset to restore the synthetic starting state.")
+        items, _ = extraction(demo_meetings(self.today)["existing"])
+        with WorkflowStore(self.path) as store:
+            count = store.replace_demo_items(items)
+        return {"created": count}
 
     def snapshot(self):
         with WorkflowStore(self.path) as store:
