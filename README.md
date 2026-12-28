@@ -1,5 +1,42 @@
 # LifeLoop AI
 
+**Meeting workflow automation + personal analytics.** A local proof of concept
+that turns meeting notes into trackable work items, flags decisions for human
+review, and preserves the original evidence and audit history.
+
+## Run the interview demo (no dependencies or API key)
+
+```bash
+python demo_server.py
+```
+
+Open **http://127.0.0.1:8765**. The default session uses temporary synthetic data
+and is discarded on exit. Preview a meeting, import selected tasks, correct
+missing metadata, approve decisions for tracking, inspect the audit history,
+and export follow-ups. All operations stay on the local machine.
+
+See [the interview walkthrough](docs/DEMO_GUIDE.md) for a 5–7 minute presentation,
+architecture, testing commands, and production considerations.
+
+### Optional AI-assisted extraction
+
+The default browser experience uses explicit tagged notes or user-supplied JSON
+proposals. To request proposals from an OpenAI model, install the optional
+dependencies, configure `OPENAI_API_KEY`, and explicitly authorize transmission:
+
+```bash
+pip install -r requirements-llm.txt
+python ai_preview.py demo notes.txt --model YOUR_MODEL --allow-external --candidates-only > candidates.json
+python workflow_cli.py proposals demo notes.txt candidates.json
+```
+
+The model receives the notes only with explicit opt-in. Locally validated
+proposals always require human verification; missing, fabricated or malformed
+evidence is rejected. Model output creates no tasks automatically. The live
+integration requires your own credentials and is not needed for the demo.
+Do not submit confidential notes without permission.
+
+## Original personal analytics demo
 A local, multi-agent personal analytics demo. Activity, finance, and email agents publish events to an async message bus. An insight agent combines those events into one summary. The dashboard displays the same analysis alongside the underlying sample records.
 
 ## What works today
@@ -60,8 +97,8 @@ python workflow_cli.py audit ITEM_ID
 
 Notes format: `TASK: Collect proposal | owner=Alex | due=2027-01-15`.
 Use `DECISION:` for approval requests. Owner and due date may be omitted;
-those items are flagged. Dates use YYYY-MM-DD. Approving a review opens
-the record for tracking, without performing any external business action.
+those items are flagged. Dates use YYYY-MM-DD. Approving a review requires a present owner and deadline, and opens
+the record for tracking without performing any external business action.
 Use `reject` to dismiss a review and `complete` to close an open item.
 
 The default local SQLite database is `workflow.sqlite3` (ignored by Git).
