@@ -48,7 +48,10 @@ class InsightAgent(BaseAgent):
 
                 logger.info(f"{self.name}: Received {event.event_type} from {event.source_agent}")
 
-                self.record_event(event)
+                try:
+                    self.record_event(event)
+                finally:
+                    self.event_queue.task_done()
 
             except asyncio.TimeoutError:
                 continue
@@ -65,7 +68,11 @@ class InsightAgent(BaseAgent):
     def consume_available(self):
         """Drain queued events for the one-shot demo without a background worker."""
         while not self.event_queue.empty():
-            self.record_event(self.event_queue.get_nowait())
+            event = self.event_queue.get_nowait()
+            try:
+                self.record_event(event)
+            finally:
+                self.event_queue.task_done()
 
     def _generate_insight_text(self) -> str:
         """Generate natural language insight from collected data."""
@@ -139,6 +146,7 @@ class InsightAgent(BaseAgent):
         self.running = True
         logger.info(f"{self.name} starting...")
 
+        event_consumer_task = None
         try:
             await self.initialize()
             logger.info(f"{self.name} initialized successfully")
@@ -153,14 +161,23 @@ class InsightAgent(BaseAgent):
                     logger.error(f"{self.name} processing error: {e}", exc_info=True)
                     await asyncio.sleep(5)
 
-            event_consumer_task.cancel()
-            await asyncio.gather(event_consumer_task, return_exceptions=True)
 
         except Exception as e:
             logger.error(f"{self.name} failed to initialize: {e}", exc_info=True)
         finally:
+            self.running = False
+            if event_consumer_task is not None:
+                event_consumer_task.cancel()
+                await asyncio.gather(event_consumer_task, return_exceptions=True)
+            self.release_subscription()
             logger.info(f"{self.name} stopped")
+
+    def release_subscription(self):
+        """Remove the queue when the agent exits, including one-shot runs."""
+        if self.event_queue is not None:
+            self.message_bus.unsubscribe("*", self.event_queue)
+            self.event_queue = None
 
     def get_recent_insights(self, limit: int = 10) -> List[Dict]:
         """Return recent insights for dashboard display."""
-        return self.insight_history[-limit:]
+        return self.insight_history[-limit:] if limit > 0 else []
