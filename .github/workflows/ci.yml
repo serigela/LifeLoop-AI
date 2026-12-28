@@ -13,6 +13,16 @@ jobs:
       - run: python run.py --once > /tmp/lifeloop-demo.json
       - run: python -m json.tool /tmp/lifeloop-demo.json > /dev/null
       - run: node --check presentation/app.js
+      - run: python scripts/preflight.py
+  macos-preflight:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python scripts/preflight.py
   browser-smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 10
