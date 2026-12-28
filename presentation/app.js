@@ -1,6 +1,7 @@
 "use strict";
 const $ = id => document.getElementById(id);
-let token, sample, state, previewPayload, selected = new Set(), activeItem, view = "all", revision = 0;
+let token, sample, proposalSample, state, previewPayload, selected = new Set(), activeItem, view = "all", revision = 0;
+let importing = false, previewing = false, resetting = false, stateRequest = 0;
 const node = (tag, text, className) => {
   const el = document.createElement(tag);
   if (text !== undefined) el.textContent = text;
@@ -14,14 +15,24 @@ function message(text, error = false) {
   const el = $("global-message"); el.hidden = false; el.classList.toggle("error", error); el.textContent = text;
 }
 async function api(path, payload) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 12000);
   const opts = payload === undefined ? {} : {method:"POST",headers:{"Content-Type":"application/json","X-Demo-Token":token},body:JSON.stringify(payload)};
-  const response = await fetch(path, opts);
-  const result = await response.json();
-  if (!response.ok) throw Error(result.error || "Request failed");
-  return result;
+  try {
+    let response;
+    try { response = await fetch(path, {...opts, signal: controller.signal}); }
+    catch { throw Error("Local demo is not responding. Check the terminal, restart if needed, then reload this page."); }
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw Error(result.error || "Local request failed. Refresh and try again.");
+    if (!response.headers.get("content-type")?.includes("application/json")) throw Error("Unexpected local response. Reload the demo.");
+    return result;
+  } finally { clearTimeout(timeout); }
 }
 async function refresh() {
-  state = await api("/api/state");
+  const request = ++stateRequest;
+  const result = await api("/api/state");
+  if(request!==stateRequest) return;
+  state = result;
   const {metrics,report} = state;
   $("metric-open").textContent = metrics.status_counts.open;
   $("metric-review").textContent = metrics.status_counts.review;
@@ -60,12 +71,15 @@ function renderQueue() {
 }
 function invalidate() {revision++;previewPayload=null;selected.clear();$("preview-region").hidden=true;$("import-button").disabled=true;}
 function loadSample() {
-  if(!sample)return;
-  $("meeting").value=sample.meeting_id;$("notes").value=sample.notes;$("mode").value="tagged";toggleMode();invalidate();
+  const next = $("mode").value==="proposals" ? proposalSample : sample;
+  if(!next)return;
+  $("meeting").value=next.meeting_id;$("notes").value=next.notes;
+  $("candidates").value=next.candidates ? JSON.stringify(next.candidates,null,2) : "";
+  toggleMode();invalidate();
 }
 function toggleMode(){
   const isProposal=$("mode").value==="proposals";$("candidate-field").hidden=!isProposal;
-  $("mode-hint").textContent=isProposal?"Paste the source notes and external JSON candidates below. This local demo does not call a model.":"Use TASK: or DECISION: followed by a title, owner and optional ISO date. Untagged lines are flagged for review.";invalidate();
+  $("mode-hint").textContent=isProposal?"Paste source notes and external JSON candidates. Load sample inserts handwritten proposals; the local demo makes no model call.":"Use TASK: or DECISION: followed by a title, owner and optional ISO date. Untagged lines are flagged for review.";invalidate();
 }
 function renderPreview(result) {
   const list=$("preview-items");list.replaceChildren();selected=new Set(result.items.map(x=>x.item_id));
@@ -82,23 +96,24 @@ function renderPreview(result) {
 }
 function updateSelection(){
   $("preview-count").textContent=selected.size+" selected · "+$("preview-items").querySelectorAll("input").length+" extracted";
-  $("import-button").disabled=selected.size===0||!previewPayload;
+  $("import-button").disabled=selected.size===0||!previewPayload||importing||resetting;
 }
 $("capture").addEventListener("submit",async event=>{
   event.preventDefault();
+  if(previewing||importing||resetting||!token)return;
   const payload={meeting_id:$("meeting").value,notes:$("notes").value,mode:$("mode").value};
   if(payload.mode==="proposals"){
     try{payload.candidates=JSON.parse($("candidates").value);}catch{message("Candidate JSON must be a valid array.",true);return;}
   }
-  invalidate();const requestRevision=revision;$("preview-button").disabled=true;
+  invalidate();const requestRevision=revision;previewing=true;$("preview-button").disabled=true;
   try {const result=await api("/api/preview",payload);if(revision!==requestRevision)return;previewPayload=payload;renderPreview(result);message("Preview ready. Select the records you want to import.");}
-  catch(error){message(error.message,true);}finally{$("preview-button").disabled=false;}
+  catch(error){if(revision===requestRevision)message(error.message,true);}finally{previewing=false;$("preview-button").disabled=false;}
 });
 $("import-button").addEventListener("click",async()=>{
-  if(!previewPayload)return;
-  $("import-button").disabled=true;
+  if(!previewPayload||importing||resetting||!selected.size)return;
+  importing=true;updateSelection();
   try{const result=await api("/api/import",{...previewPayload,selected_ids:[...selected]});await refresh();message(result.created+" created · "+result.duplicates+" already existed. Review flagged records in the queue.");}
-  catch(error){message(error.message,true);}finally{updateSelection();}
+  catch(error){message(error.message,true);}finally{importing=false;updateSelection();}
 });
 $("select-all").addEventListener("click",()=>{for(const cb of $("preview-items").querySelectorAll("input")){cb.checked=true;selected.add(cb.value);}updateSelection();});
 for(const field of ["meeting","notes","candidates"]) $(field).addEventListener("input",invalidate);
@@ -125,11 +140,24 @@ async function openDetail(id){
   const actorLabel=node("label","Reviewer label");const actor=document.createElement("input");actor.value="Demo reviewer";actor.required=true;actorLabel.append(actor);
   if(edit)body.append(actorLabel,node("p","This label is recorded for the demo audit; it is not an authenticated identity.","hint"));
   if(row.status==="review"&&(!row.owner||!row.due))body.append(node("p","Correct the missing owner and deadline, then approve.","warning"));
-  if(edit)actions.append(button("Save metadata",async()=>{
-    try{await api("/api/amend",{item_id:id,actor:actor.value,owner:owner.value||null,due:due.value||null});await refresh();await openDetail(id);message("Metadata saved and audited.");}catch(error){reportError(error);}
-  }));
+  let saving=false;
+  async function mutate(path,payload,success){
+    if(saving)return;
+    saving=true;localMessage.hidden=true;
+    const buttons=Array.from(actions.querySelectorAll("button"));
+    const disabled=buttons.map(b=>b.disabled);buttons.forEach(b=>b.disabled=true);
+    try{
+      const result=await api(path,payload);await refresh();
+      if(activeItem===id&&$("detail-dialog").open)await openDetail(id);
+      message(typeof success==="function"?success(result):success);
+    }catch(error){reportError(error);}
+    finally{saving=false;buttons.forEach((b,i)=>b.disabled=disabled[i]);}
+  }
+  if(edit)actions.append(button("Save metadata",()=>mutate("/api/amend",
+      {item_id:id,actor:actor.value,owner:owner.value||null,due:due.value||null},
+      result=>result.changed?"Metadata saved and audited.":"No metadata changes needed.")));
   async function transition(action){
-    try{await api("/api/transition",{item_id:id,actor:actor.value,action});await refresh();await openDetail(id);message("Status updated and audited.");}catch(error){reportError(error);}
+    await mutate("/api/transition",{item_id:id,actor:actor.value,action},"Status updated and audited.");
   }
   if(row.status==="review"){
     const approve=button("Approve for tracking",()=>transition("approve"),"primary");approve.disabled=!row.owner||!row.due;actions.append(approve,button("Reject",()=>transition("reject"),"danger"));
@@ -139,7 +167,8 @@ async function openDetail(id){
   try{const result=await api("/api/audit?item_id="+encodeURIComponent(id));if(activeItem!==id)return;for(const entry of result.audit){const div=node("div",undefined,"audit-row");div.append(node("strong",entry.action),node("small",entry.actor+" · "+new Date(entry.timestamp).toLocaleString()));auditContainer.append(div);}}
   catch(error){reportError(error);}
 }
-$("close-detail").addEventListener("click",()=>{activeItem=null;$("detail-dialog").close();});
+$("close-detail").addEventListener("click",()=>$("detail-dialog").close());
+$("detail-dialog").addEventListener("close",()=>{activeItem=null;});
 $("close-digest").addEventListener("click",()=>$("digest-dialog").close());
 $("digest-button").addEventListener("click",()=>{
   if(!state)return;const box=$("digest-body");box.replaceChildren();
@@ -152,6 +181,20 @@ $("digest-button").addEventListener("click",()=>{
   box.append(node("h3","Decisions and items needing review"));
   for(const item of state.digest.review_queue)box.append(node("p",item.title,"hint"));
   if(!state.digest.review_queue.length)box.append(node("p","No pending review items.","hint"));
-  $("digest-dialog").showModal();
+  if(!$("digest-dialog").open)$("digest-dialog").showModal();
 });
-(async()=>{try{const session=await api("/api/session");token=session.token;sample=session.sample;loadSample();await refresh();}catch(error){message(error.message,true);}})();
+$("reset-demo").addEventListener("click",async()=>{
+  if(resetting||importing||previewing)return;
+  if(!window.confirm("Restore the synthetic starting state? All changes in this disposable demo session will be removed."))return;
+  resetting=true;$("reset-demo").disabled=true;updateSelection();
+  try{
+    await api("/api/reset",{confirm:true});
+    $("mode").value="tagged";$("search").value="";loadSample();setView("all");
+    await refresh();message("Demo reset. Ready for another walkthrough.");
+  }catch(error){message(error.message,true);}
+  finally{resetting=false;$("reset-demo").disabled=false;updateSelection();}
+});
+(async()=>{try{
+  const session=await api("/api/session");token=session.token;sample=session.sample;proposalSample=session.proposal_sample;
+  $("reset-demo").hidden=!session.can_reset;loadSample();await refresh();$("preview-button").disabled=false;
+}catch(error){message(error.message,true);}})();
