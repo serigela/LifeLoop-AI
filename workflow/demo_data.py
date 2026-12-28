@@ -20,3 +20,18 @@ def demo_meetings(today=None):
     ])
     return {"existing": {"meeting_id": "operations-check-in", "notes": existing},
             "incoming": {"meeting_id": "vendor-planning", "notes": incoming}}
+
+
+def proposal_example(today=None):
+    """Handwritten structured proposals for a no-network AI integration walkthrough."""
+    today = today or date.today()
+    due = (today + timedelta(days=4)).isoformat()
+    action = f"Alex will request revised packaging estimates by {due}."
+    decision = "Jordan needs to select the packaging vendor after reviewing estimates."
+    return {"meeting_id": "packaging-review", "mode": "proposals",
+            "notes": action + "\n" + decision,
+            "candidates": [
+                {"kind": "task", "title": "request revised packaging estimates",
+                 "owner": "Alex", "due": due, "evidence": action},
+                {"kind": "decision", "title": "select the packaging vendor",
+                 "owner": "Jordan", "due": None, "evidence": decision}]}
