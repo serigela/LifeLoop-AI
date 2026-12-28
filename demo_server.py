@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Dependency-free, localhost-only LifeLoop meeting workflow demo."""
 import argparse
+import errno
 from contextlib import nullcontext
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -46,7 +47,10 @@ class DemoHandler(BaseHTTPRequestHandler):
         if filename:
             self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
         self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
 
     def send_json(self, status, value):
         self.send_data(status, json.dumps(value, ensure_ascii=False).encode(), "application/json; charset=utf-8")
@@ -67,7 +71,8 @@ class DemoHandler(BaseHTTPRequestHandler):
                 name, mime = STATIC[url.path]
                 self.send_data(200, (ASSETS / name).read_bytes(), mime)
             elif url.path == "/api/session":
-                self.send_json(200, {"token": self.server.token, "sample": service.sample()})
+                self.send_json(200, {"token": self.server.token, "sample": service.sample(),
+                                     "proposal_sample": service.proposal_sample(), "can_reset": service.disposable})
             elif url.path == "/api/state":
                 self.send_json(200, service.snapshot())
             elif url.path == "/api/audit":
@@ -86,7 +91,7 @@ class DemoHandler(BaseHTTPRequestHandler):
             return
         origin = self.headers.get("Origin")
         if origin != "http://" + self.headers["Host"] or not secrets.compare_digest(
-                self.headers.get("X-Demo-Token", ""), self.server.token):
+                self.headers.get("X-Demo-Token", "").encode(), self.server.token.encode()):
             self.send_json(403, {"error": "Invalid local request token"})
             return
         try:
@@ -99,33 +104,54 @@ class DemoHandler(BaseHTTPRequestHandler):
                 raise ValueError("expected a JSON object")
             service = self.server.service
             actions = {"/api/preview": service.preview, "/api/import": service.commit,
-                       "/api/amend": service.amend, "/api/transition": service.transition}
+                       "/api/amend": service.amend, "/api/transition": service.transition,
+                       "/api/reset": service.reset}
             action = actions.get(urlsplit(self.path).path)
             if action is None:
                 self.send_json(404, {"error": "Not found"})
                 return
             self.send_json(200, action(payload))
-        except (UnicodeError, ValueError, TypeError):
-            self.send_json(400, {"error": "Invalid input or state change. Check fields, selection and review requirements."})
+        except (UnicodeError, TypeError, RecursionError, json.JSONDecodeError):
+            self.send_json(400, {"error": "Invalid request. Check the notes, JSON and selected fields."})
+        except ValueError as exc:
+            self.send_json(400, {"error": str(exc) or "Invalid workflow state change."})
         except sqlite3.Error:
             self.send_json(500, {"error": "Local database unavailable"})
 
 
+def open_server(port, service):
+    """Prefer the familiar port; use a free port when the default is already occupied."""
+    if port is not None:
+        if not 0 <= port <= 65535:
+            raise ValueError("port must be between 0 and 65535")
+        return DemoHTTPServer(port, service)
+    try:
+        return DemoHTTPServer(8765, service)
+    except OSError as exc:
+        if exc.errno != errno.EADDRINUSE:
+            raise
+        return DemoHTTPServer(0, service)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--port", type=int, help="Port to use (default 8765 or a free port if occupied; 0 chooses a free port)")
     parser.add_argument("--db", type=Path, help="Optional persistent local SQLite database")
     parser.add_argument("--seed", action="store_true", help="Insert synthetic records into the specified database")
     args = parser.parse_args()
     context = tempfile.TemporaryDirectory(prefix="lifeloop-demo-") if args.db is None else nullcontext(None)
     with context as directory:
         path = args.db or Path(directory) / "demo.sqlite3"
-        service = DemoService(path)
+        service = DemoService(path, disposable=args.db is None)
         if args.db is None or args.seed:
             service.seed()
-        with DemoHTTPServer(args.port, service) as server:
+        try:
+            server = open_server(args.port, service)
+        except (OSError, ValueError) as exc:
+            parser.error(f"Cannot start local server: {exc}. Try --port 0.")
+        with server:
             print(f"LifeLoop demo: http://127.0.0.1:{server.server_port}", flush=True)
-            print("Local only. Default data is synthetic and discarded on exit.", flush=True)
+            print("Local only. Disposable synthetic session." if args.db is None else "Local persistent database; reset is disabled.", flush=True)
             try:
                 server.serve_forever()
             except KeyboardInterrupt:
