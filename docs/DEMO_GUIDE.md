@@ -8,13 +8,14 @@
 From a fresh clone with Python 3.11 or 3.12:
 
 ```bash
-python demo_server.py
+python3 scripts/preflight.py
+python3 demo_server.py
 ```
 
-Open http://127.0.0.1:8765. No package installation is needed for this meeting
+Open the URL printed in the terminal (normally http://127.0.0.1:8765). If the default port is occupied, a free port is selected automatically. No package installation is needed for this meeting
 workflow. Closing the process deletes its temporary database. To keep an
 explicitly selected local database, use `--db workflow.sqlite3`; add `--seed`
-only if you intend to insert the synthetic sample records.
+only if you intend to insert the synthetic sample records. The Reset demo button is available only for the default disposable database; after confirmation it restores the four synthetic starting records. It is disabled for persistent databases.
 
 ## Walkthrough
 
@@ -39,7 +40,7 @@ only if you intend to insert the synthetic sample records.
    and offline. An optional extractor can return structured candidate JSON;
    the app checks literal source evidence and routes every accepted proposal to
    review. This supports integrating a model without trusting its output blindly.
-   The CLI requires explicit permission before sending notes to a configured model.
+   Switch to External JSON proposals and click Load sample to demonstrate a handwritten candidate fixture without a model call. The CLI requires explicit permission before sending notes to a configured model.
 7. **Tradeoffs (30 seconds).** SQLite and a loopback web server minimize setup
    and keep the prototype local. The system is not authenticated, multi-tenant,
    or connected to the company's tools; those would be the next steps after
@@ -96,3 +97,17 @@ approval, completion, reminders and a narrow viewport.
 
 Do not present this prototype as already integrated with company systems or as
 having validated a live model. Its default workflows are fully offline.
+
+## Presentation-day checklist
+
+- Clone or pull the repository before the call. Do not update it mid-demo.
+- Run the dependency-free preflight: `python3 scripts/preflight.py`.
+- Start `python3 demo_server.py` and use the exact URL printed in the terminal.
+- Rehearse once, then click Reset demo and confirm. Keep the terminal running.
+- If the default port is already taken, the launcher chooses another one;
+  `python3 demo_server.py --port 0` explicitly chooses a free port.
+- If a request fails or the local server stops, restart it and reload the page.
+  Default disposable demo records are restored on restart; persistent data is
+  not reset. No API key, Wi-Fi, or third-party platform is needed.
+- Keep the README and CI screenshot artifact available as a backup if screen
+  sharing or the local browser is unavailable.
