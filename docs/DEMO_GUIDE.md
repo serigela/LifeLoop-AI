@@ -1,0 +1,98 @@
+# LifeLoop interview walkthrough
+
+**Audience:** small operations team evaluating an automation prototype.
+**Duration:** 5–7 minutes. The default demo uses synthetic records and no API keys.
+
+## Launch
+
+From a fresh clone with Python 3.11 or 3.12:
+
+```bash
+python demo_server.py
+```
+
+Open http://127.0.0.1:8765. No package installation is needed for this meeting
+workflow. Closing the process deletes its temporary database. To keep an
+explicitly selected local database, use `--db workflow.sqlite3`; add `--seed`
+only if you intend to insert the synthetic sample records.
+
+## Walkthrough
+
+1. **Business problem (30 seconds).** Meeting notes often contain action items and
+   decisions that get lost. The system turns these into trackable work while
+   retaining the source and making unclear items visible to a human.
+2. **Capture and preview (60 seconds).** The starting screen contains a synthetic
+   vendor-planning meeting. Click Extract preview. Four records are extracted;
+   the untagged discussion line stays a warning. A missing owner and deadline
+   is flagged rather than invented. Uncheck any record you do not want.
+3. **Import and deduplication (45 seconds).** Click Import selected. Click again
+   to demonstrate that identical imports do not create duplicates.
+4. **Review (90 seconds).** Open Review queue, inspect Schedule supplier
+   follow-up, add an owner and date, and save. The original note remains
+   unchanged. Approval becomes available only after missing metadata is fixed.
+   Approve for tracking; this does not approve a real purchase or send a message.
+   Mark completed and look at the audit history.
+5. **Follow-up (45 seconds).** Open Follow-ups, filter records, and open Reminder
+   preview. Export a CSV. The preview groups due and overdue work by owner;
+   no email or external task is sent.
+6. **AI extension (60 seconds).** Explain that the default parser is deterministic
+   and offline. An optional extractor can return structured candidate JSON;
+   the app checks literal source evidence and routes every accepted proposal to
+   review. This supports integrating a model without trusting its output blindly.
+   The CLI requires explicit permission before sending notes to a configured model.
+7. **Tradeoffs (30 seconds).** SQLite and a loopback web server minimize setup
+   and keep the prototype local. The system is not authenticated, multi-tenant,
+   or connected to the company's tools; those would be the next steps after
+   understanding its actual requirements.
+
+## Architecture
+
+```text
+Notes / optional model proposal
+         |
+  extraction + evidence validation
+         |
+  selective import (stable IDs)
+         |
+  SQLite items + audit history
+         |
+  review / corrections / completion
+         |
+  follow-up digest + CSV export
+```
+
+The Python HTTP API and CLI both use the workflow modules. Browser UI calls the
+local API. The original personal analytics subsystem remains separate, with
+asynchronous activity, finance and email agents.
+
+## Testing and reliability
+
+```bash
+python -m pip install -r requirements.txt
+python -m unittest discover -s tests -v
+python run.py --once
+# Browser-specific optional check:
+python -m pip install playwright
+python -m playwright install chromium
+python scripts/browser_smoke.py
+```
+
+The tests cover metadata validation, duplicate imports, evidence constraints,
+status transitions, audit history, export protection, local HTTP origin/token
+checks and agent cleanup. The browser check exercises capture, import, correction,
+approval, completion, reminders and a narrow viewport.
+
+## Production next steps
+
+- Learn the team's meeting tools and intended task destination, then build one
+  authorized integration with idempotent delivery and failure recovery.
+- Add authenticated user identities, role permissions, an encrypted data store,
+  retention/deletion controls, and secrets management.
+- Evaluate extraction quality against a representative, consented labeled dataset;
+  measure false positives and missed action items rather than claim accuracy.
+- Add rate limits, monitoring, retries and deployment security appropriate to the
+  selected infrastructure. Test accessibility with users.
+- Validate live model behavior, cost and latency before enabling it on real notes.
+
+Do not present this prototype as already integrated with company systems or as
+having validated a live model. Its default workflows are fully offline.
