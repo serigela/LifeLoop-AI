@@ -51,10 +51,12 @@ class Orchestrator:
         """Start all agents as concurrent async tasks."""
         logger.info("Starting all agents...")
 
-        for agent in self.agents:
-            task = asyncio.create_task(agent.run())
-            self.tasks.append(task)
+        by_agent = {}
+        # Subscribe the aggregator before producers have a chance to publish.
+        for agent in reversed(self.agents):
+            by_agent[agent] = asyncio.create_task(agent.run())
             logger.info(f"Started {agent.__class__.__name__}")
+        self.tasks = [by_agent[agent] for agent in self.agents]
 
         logger.info("All agents running")
 
@@ -63,12 +65,15 @@ class Orchestrator:
         self.register_agents()
         activity, finance, email_agent, insight = self.agents
         await insight.initialize()
-        for agent in (activity, finance, email_agent):
-            await agent.initialize()
-            await agent.process()
-        insight.consume_available()
-        await insight.process()
-        return insight.get_recent_insights(1)[0]
+        try:
+            for agent in (activity, finance, email_agent):
+                await agent.initialize()
+                await agent.process()
+            insight.consume_available()
+            await insight.process()
+            return insight.get_recent_insights(1)[0]
+        finally:
+            insight.release_subscription()
 
     async def stop_agents(self):
         """Gracefully stop all running agents."""
@@ -81,6 +86,7 @@ class Orchestrator:
             task.cancel()
 
         await asyncio.gather(*self.tasks, return_exceptions=True)
+        self.tasks.clear()
         logger.info("All agents stopped")
 
     async def run(self):
@@ -96,7 +102,6 @@ class Orchestrator:
             while self.running:
                 await asyncio.sleep(1)
 
-                stats = self.message_bus.get_stats()
                 if any(task.done() for task in self.tasks):
                     logger.warning("Some agent tasks have stopped unexpectedly")
                     for i, task in enumerate(self.tasks):
@@ -106,6 +111,7 @@ class Orchestrator:
                                 await task
                             except Exception as e:
                                 logger.error(f"Agent error: {e}")
+                    raise RuntimeError("An agent stopped unexpectedly")
 
         except KeyboardInterrupt:
             logger.info("Shutdown signal received")
