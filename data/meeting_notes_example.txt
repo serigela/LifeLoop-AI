@@ -1,0 +1,5 @@
+Synthetic operations meeting — example only.
+TASK: Collect vendor proposal | owner=Alex | due=2027-01-15
+TASK: Compare delivery options | owner=Taylor | due=2027-01-19
+DECISION: Approve preferred vendor | owner=Jordan | due=2027-01-22
+TASK: Schedule follow-up with supplier
