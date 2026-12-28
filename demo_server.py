@@ -1,0 +1,136 @@
+#!/usr/bin/env python3
+"""Dependency-free, localhost-only LifeLoop meeting workflow demo."""
+import argparse
+from contextlib import nullcontext
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+from pathlib import Path
+import secrets
+import sqlite3
+import tempfile
+from urllib.parse import parse_qs, urlsplit
+
+from workflow.demo_service import DemoService
+from workflow.export import export_csv
+
+ASSETS = Path(__file__).resolve().parent / "presentation"
+MAX_BODY = 500_000
+STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
+          "/styles.css": ("styles.css", "text/css; charset=utf-8"),
+          "/app.js": ("app.js", "text/javascript; charset=utf-8")}
+
+
+class DemoHTTPServer(ThreadingHTTPServer):
+    daemon_threads = True
+    def __init__(self, port, service):
+        self.service = service
+        self.token = secrets.token_urlsafe(32)
+        super().__init__(("127.0.0.1", port), DemoHandler)
+        self.hosts = {f"127.0.0.1:{self.server_port}", f"localhost:{self.server_port}"}
+
+
+class DemoHandler(BaseHTTPRequestHandler):
+    def log_message(self, fmt, *args):
+        # No note contents, task identifiers or secrets are written to HTTP logs.
+        pass
+
+    def send_data(self, status, body, mime, filename=None):
+        self.send_response(status)
+        self.send_header("Content-Type", mime)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Content-Security-Policy",
+                         "default-src 'self'; script-src 'self'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+        if filename:
+            self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+        self.end_headers()
+        self.wfile.write(body)
+
+    def send_json(self, status, value):
+        self.send_data(status, json.dumps(value, ensure_ascii=False).encode(), "application/json; charset=utf-8")
+
+    def valid_host(self):
+        if self.headers.get("Host") not in self.server.hosts:
+            self.send_json(403, {"error": "Only the local demo origin is permitted"})
+            return False
+        return True
+
+    def do_GET(self):
+        if not self.valid_host():
+            return
+        url = urlsplit(self.path)
+        service = self.server.service
+        try:
+            if url.path in STATIC:
+                name, mime = STATIC[url.path]
+                self.send_data(200, (ASSETS / name).read_bytes(), mime)
+            elif url.path == "/api/session":
+                self.send_json(200, {"token": self.server.token, "sample": service.sample()})
+            elif url.path == "/api/state":
+                self.send_json(200, service.snapshot())
+            elif url.path == "/api/audit":
+                item_id = parse_qs(url.query).get("item_id", [""])[0]
+                self.send_json(200, {"audit": service.audit(item_id)})
+            elif url.path == "/api/export":
+                csv = export_csv(service.snapshot()["items"]).encode("utf-8")
+                self.send_data(200, csv, "text/csv; charset=utf-8", "workflow.csv")
+            else:
+                self.send_json(404, {"error": "Not found"})
+        except (OSError, sqlite3.Error):
+            self.send_json(500, {"error": "Local data unavailable"})
+
+    def do_POST(self):
+        if not self.valid_host():
+            return
+        origin = self.headers.get("Origin")
+        if origin != "http://" + self.headers["Host"] or not secrets.compare_digest(
+                self.headers.get("X-Demo-Token", ""), self.server.token):
+            self.send_json(403, {"error": "Invalid local request token"})
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "-1"))
+            if length < 0 or length > MAX_BODY or self.headers.get_content_type() != "application/json":
+                self.send_json(400, {"error": "Expected a bounded JSON request"})
+                return
+            payload = json.loads(self.rfile.read(length))
+            if not isinstance(payload, dict):
+                raise ValueError("expected a JSON object")
+            service = self.server.service
+            actions = {"/api/preview": service.preview, "/api/import": service.commit,
+                       "/api/amend": service.amend, "/api/transition": service.transition}
+            action = actions.get(urlsplit(self.path).path)
+            if action is None:
+                self.send_json(404, {"error": "Not found"})
+                return
+            self.send_json(200, action(payload))
+        except (UnicodeError, ValueError, TypeError):
+            self.send_json(400, {"error": "Invalid input or state change. Check fields, selection and review requirements."})
+        except sqlite3.Error:
+            self.send_json(500, {"error": "Local database unavailable"})
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--db", type=Path, help="Optional persistent local SQLite database")
+    parser.add_argument("--seed", action="store_true", help="Insert synthetic records into the specified database")
+    args = parser.parse_args()
+    context = tempfile.TemporaryDirectory(prefix="lifeloop-demo-") if args.db is None else nullcontext(None)
+    with context as directory:
+        path = args.db or Path(directory) / "demo.sqlite3"
+        service = DemoService(path)
+        if args.db is None or args.seed:
+            service.seed()
+        with DemoHTTPServer(args.port, service) as server:
+            print(f"LifeLoop demo: http://127.0.0.1:{server.server_port}", flush=True)
+            print("Local only. Default data is synthetic and discarded on exit.", flush=True)
+            try:
+                server.serve_forever()
+            except KeyboardInterrupt:
+                pass
+
+
+if __name__ == "__main__":
+    main()
