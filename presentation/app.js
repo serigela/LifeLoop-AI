@@ -1,6 +1,6 @@
 "use strict";
 const $ = id => document.getElementById(id);
-let token, sample, state, previewPayload, selected = new Set(), activeItem, view = "all";
+let token, sample, state, previewPayload, selected = new Set(), activeItem, view = "all", revision = 0;
 const node = (tag, text, className) => {
   const el = document.createElement(tag);
   if (text !== undefined) el.textContent = text;
@@ -58,7 +58,7 @@ function renderQueue() {
     card.append(text,inspect);list.append(card);
   }
 }
-function invalidate() {previewPayload=null;selected.clear();$("preview-region").hidden=true;$("import-button").disabled=true;}
+function invalidate() {revision++;previewPayload=null;selected.clear();$("preview-region").hidden=true;$("import-button").disabled=true;}
 function loadSample() {
   if(!sample)return;
   $("meeting").value=sample.meeting_id;$("notes").value=sample.notes;$("mode").value="tagged";toggleMode();invalidate();
@@ -90,8 +90,8 @@ $("capture").addEventListener("submit",async event=>{
   if(payload.mode==="proposals"){
     try{payload.candidates=JSON.parse($("candidates").value);}catch{message("Candidate JSON must be a valid array.",true);return;}
   }
-  invalidate();$("preview-button").disabled=true;
-  try {const result=await api("/api/preview",payload);previewPayload=payload;renderPreview(result);message("Preview ready. Select the records you want to import.");}
+  invalidate();const requestRevision=revision;$("preview-button").disabled=true;
+  try {const result=await api("/api/preview",payload);if(revision!==requestRevision)return;previewPayload=payload;renderPreview(result);message("Preview ready. Select the records you want to import.");}
   catch(error){message(error.message,true);}finally{$("preview-button").disabled=false;}
 });
 $("import-button").addEventListener("click",async()=>{
