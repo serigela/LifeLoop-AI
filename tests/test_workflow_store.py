@@ -41,8 +41,11 @@ class StoreTests(unittest.TestCase):
             self.assertEqual(len(report["upcoming"]), 1)
             self.assertEqual(len(report["review"]), 2)
             missing = next(item for item in report["review"] if item["title"] == "Missing")
+            with self.assertRaises(ValueError):
+                store.transition(missing["item_id"], "approve", "A")
+            store.amend(missing["item_id"], "A", owner="A", due=date(2027, 1, 3))
             store.transition(missing["item_id"], "approve", "A")
-            self.assertEqual(len(build_report(store.list_items())["undated"]), 1)
+            self.assertEqual(len(build_report(store.list_items(), date(2027, 1, 2))["upcoming"]), 2)
 
     def test_amend_keeps_identity_and_source_evidence(self):
         item = parse_notes("m", "TASK: Follow up").items[0]
