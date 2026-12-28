@@ -6,6 +6,7 @@ import json
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import streamlit as st
 from workflow.parser import parse_notes
+from workflow.export import export_csv
 
 st.set_page_config(page_title="Meeting workflow", layout="wide")
 st.title("Meeting workflow")
@@ -26,8 +27,10 @@ task_columns = ["kind", "title", "owner", "due", "evidence"]
 left, right = st.columns(2)
 left.metric("Extracted items", len(rows))
 right.metric("Needs review", len(review))
-if rows:
-    st.dataframe([{key: row[key] for key in task_columns} for row in rows],
+search = st.text_input("Filter by title or owner").casefold().strip()
+visible = [row for row in rows if search in (row["title"] + " " + (row["owner"] or "")).casefold()]
+if visible:
+    st.dataframe([{key: row[key] for key in task_columns} for row in visible],
                  hide_index=True, use_container_width=True)
 if review:
     st.subheader("Review queue")
@@ -38,3 +41,5 @@ for warning in result.warnings:
     st.warning(warning)
 st.download_button("Download JSON preview", json.dumps(rows, indent=2),
                    file_name="meeting-preview.json", mime="application/json")
+
+st.download_button("Download CSV preview", export_csv(rows), file_name="meeting-preview.csv", mime="text/csv")
