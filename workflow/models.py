@@ -13,9 +13,21 @@ class WorkItem:
     evidence: str
     owner: str | None = None
     due: date | None = None
+    requires_review: bool = False
 
     def __post_init__(self):
-        if self.kind not in {"task", "decision"}:
+        if not isinstance(self.requires_review, bool):
+            raise ValueError("requires_review must be boolean")
+        if self.due is not None and type(self.due) is not date:
+            raise ValueError("due must be a date")
+        for name, value, limit in (("meeting ID", self.meeting_id, 200),
+                                   ("title", self.title, 1000),
+                                   ("evidence", self.evidence, 10000)):
+            if not isinstance(value, str) or not value.strip() or len(value) > limit:
+                raise ValueError(f"{name} must be 1–{limit} characters")
+        if self.owner is not None and (not isinstance(self.owner, str) or len(self.owner) > 200):
+            raise ValueError("owner must be at most 200 characters")
+        if not isinstance(self.kind, str) or self.kind not in {"task", "decision"}:
             raise ValueError("kind must be task or decision")
         if not all(value.strip() for value in (self.meeting_id, self.title, self.evidence)):
             raise ValueError("meeting ID, title and evidence are required")
@@ -33,6 +45,8 @@ class WorkItem:
     @property
     def review_reasons(self) -> tuple[str, ...]:
         reasons = []
+        if self.requires_review:
+            reasons.append("external proposal requires verification")
         if self.kind == "decision":
             reasons.append("decision requires approval")
         if not self.owner:
