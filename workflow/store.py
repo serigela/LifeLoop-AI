@@ -43,20 +43,30 @@ class WorkflowStore:
         self.connection.execute("INSERT INTO audit(item_id, action, actor, timestamp) VALUES (?, ?, ?, ?)",
                                 (item_id, action, actor, datetime.now(timezone.utc).isoformat()))
 
-    def import_items(self, items):
+    def _insert_items(self, items):
         created = 0
-        with self.connection:
-            for item in items:
-                status = "review" if item.review_reasons else "open"
-                cursor = self.connection.execute(
-                    "INSERT OR IGNORE INTO items (item_id, meeting_id, kind, title, evidence, owner, due, status, source_kind) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    (item.item_id, item.meeting_id, item.kind, item.title, item.evidence,
-                     item.owner, item.due.isoformat() if item.due else None, status,
-                     "proposal" if item.requires_review else "tagged"))
-                if cursor.rowcount:
-                    created += 1
-                    self._audit(item.item_id, "imported", "system")
+        for item in items:
+            status = "review" if item.review_reasons else "open"
+            cursor = self.connection.execute(
+                "INSERT OR IGNORE INTO items (item_id, meeting_id, kind, title, evidence, owner, due, status, source_kind) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (item.item_id, item.meeting_id, item.kind, item.title, item.evidence,
+                 item.owner, item.due.isoformat() if item.due else None, status,
+                 "proposal" if item.requires_review else "tagged"))
+            if cursor.rowcount:
+                created += 1
+                self._audit(item.item_id, "imported", "system")
         return created
+
+    def import_items(self, items):
+        with self.connection:
+            return self._insert_items(items)
+
+    def replace_demo_items(self, items):
+        """Replace a disposable demo dataset atomically. Never call for persistent user data."""
+        with self.connection:
+            self.connection.execute("DELETE FROM audit")
+            self.connection.execute("DELETE FROM items")
+            return self._insert_items(items)
 
     def list_items(self):
         rows = self.connection.execute("SELECT * FROM items ORDER BY meeting_id, item_id")
