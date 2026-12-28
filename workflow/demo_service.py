@@ -1,0 +1,87 @@
+"""A small local application layer shared by the browser demo and HTTP tests."""
+from datetime import date
+from workflow.candidates import validate_candidates
+from workflow.demo_data import demo_meetings
+from workflow.digest import reminder_digest
+from workflow.metrics import workflow_metrics
+from workflow.parser import parse_notes
+from workflow.report import build_report
+from workflow.store import WorkflowStore
+
+
+def extraction(payload):
+    if not isinstance(payload, dict):
+        raise ValueError("expected a JSON object")
+    meeting = payload.get("meeting_id")
+    notes = payload.get("notes")
+    if not isinstance(meeting, str) or not meeting.strip() or len(meeting.strip()) > 200:
+        raise ValueError("provide a meeting ID of 1–200 characters")
+    if not isinstance(notes, str):
+        raise ValueError("provide notes as text")
+    if payload.get("mode", "tagged") == "proposals":
+        return validate_candidates(meeting.strip(), notes, payload.get("candidates"))
+    if payload.get("mode", "tagged") != "tagged":
+        raise ValueError("unknown extraction mode")
+    result = parse_notes(meeting, notes)
+    return result.items, result.warnings
+
+
+class DemoService:
+    def __init__(self, path, *, today=None):
+        self.path = path
+        self.today = today or date.today()
+        # Initialize the database once before serving concurrent requests.
+        with WorkflowStore(path):
+            pass
+
+    def seed(self):
+        sample = demo_meetings(self.today)["existing"]
+        items, _ = extraction(sample)
+        with WorkflowStore(self.path) as store:
+            return store.import_items(items)
+
+    def sample(self):
+        return demo_meetings(self.today)["incoming"]
+
+    def snapshot(self):
+        with WorkflowStore(self.path) as store:
+            rows = store.list_items()
+        return {"items": rows, "metrics": workflow_metrics(rows),
+                "report": build_report(rows, self.today), "digest": reminder_digest(rows, self.today)}
+
+    def preview(self, payload):
+        items, warnings = extraction(payload)
+        return {"items": [item.to_dict() for item in items], "warnings": list(warnings)}
+
+    def commit(self, payload):
+        items, warnings = extraction(payload)
+        selected = payload.get("selected_ids")
+        if not isinstance(selected, list) or not selected or any(not isinstance(x, str) for x in selected):
+            raise ValueError("select at least one preview item before importing")
+        selected = set(selected)
+        if not selected <= {item.item_id for item in items}:
+            raise ValueError("preview is stale; extract the notes again")
+        with WorkflowStore(self.path) as store:
+            created = store.import_items(item for item in items if item.item_id in selected)
+        return {"created": created, "duplicates": len(selected) - created, "warnings": list(warnings)}
+
+    def amend(self, payload):
+        due = payload.get("due") or None
+        if due is not None and not isinstance(due, str):
+            raise ValueError("deadline must be a date string")
+        with WorkflowStore(self.path) as store:
+            changed = store.amend(payload.get("item_id"), payload.get("actor"), owner=payload.get("owner") or None,
+                                  due=date.fromisoformat(due) if due else None)
+        return {"changed": changed}
+
+    def transition(self, payload):
+        action = payload.get("action")
+        if not isinstance(action, str):
+            raise ValueError("invalid action")
+        with WorkflowStore(self.path) as store:
+            store.transition(payload.get("item_id"), action, payload.get("actor"))
+        return {"action": action}
+
+    def audit(self, item_id):
+        with WorkflowStore(self.path) as store:
+            return store.audit_log(item_id)
