@@ -18,7 +18,7 @@
   </aside>
   <main>
     <header class="topbar"><div>Operations workspace <span class="slash">/</span> Meeting automation</div><a class="secondary" href="/api/export" download>Export CSV</a></header>
-    <section class="heading"><div><p class="eyebrow">MEETING AUTOMATION</p><h1>Move decisions into action.</h1><p>Extract work, resolve missing details, and keep every follow-up accountable.</p></div><button class="secondary" id="refresh">Refresh records</button></section>
+    <section class="heading"><div><p class="eyebrow">MEETING AUTOMATION</p><h1>Move decisions into action.</h1><p>Extract work, resolve missing details, and keep every follow-up accountable.</p></div><div class="heading-actions"><button class="secondary" id="refresh">Refresh records</button><button class="secondary" id="reset-demo" hidden>Reset demo</button></div></section>
     <section class="metrics" aria-label="Workflow summary">
       <article class="metric"><p>Open tasks &amp; decisions</p><strong id="metric-open">—</strong><small>Ready for tracking</small></article>
       <article class="metric accent"><p>Needs review</p><strong id="metric-review">—</strong><small>Human approval required</small></article>
@@ -36,7 +36,7 @@
           <label for="notes">Meeting notes</label><textarea id="notes" rows="9" maxlength="100000" required></textarea>
           <p class="hint" id="mode-hint">Use TASK: or DECISION: followed by a title, owner and optional ISO date. Untagged lines are flagged for review.</p>
           <div id="candidate-field" hidden><label for="candidates">Candidate JSON</label><textarea id="candidates" rows="7" placeholder='[{"kind":"task","title":"collect quotes","evidence":"Alex will collect quotes","owner":"Alex","due":null}]'></textarea><p class="hint">Paste output from an external extractor. Each item must cite literal evidence and will require review.</p></div>
-          <button class="primary" type="submit" id="preview-button">Extract preview</button>
+          <button class="primary" type="submit" id="preview-button" disabled>Extract preview</button>
         </form>
         <div id="preview-region" class="preview" hidden>
           <div class="panel-head"><div><h3>Extraction preview</h3><p id="preview-count"></p></div><button id="select-all" class="quiet">Select all</button></div>
