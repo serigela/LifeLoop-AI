@@ -7,11 +7,12 @@ review, and preserves the original evidence and audit history.
 ## Run the interview demo (no dependencies or API key)
 
 ```bash
-python demo_server.py
+python3 scripts/preflight.py
+python3 demo_server.py
 ```
 
-Open **http://127.0.0.1:8765**. The default session uses temporary synthetic data
-and is discarded on exit. Preview a meeting, import selected tasks, correct
+Open the URL printed in your terminal (normally **http://127.0.0.1:8765**). If port 8765 is busy, the launcher selects a free port. The default session uses temporary synthetic data
+and is discarded on exit. Reset demo (with confirmation) restores synthetic records and is unavailable with a persistent database. Preview a meeting, import selected tasks, correct
 missing metadata, approve decisions for tracking, inspect the audit history,
 and export follow-ups. All operations stay on the local machine.
 
