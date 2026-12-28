@@ -89,3 +89,15 @@ class DemoHTTPTests(unittest.TestCase):
         row = next(x for x in self.request("GET", "/api/state")[1]["items"] if x["item_id"] == item_id)
         self.assertEqual(row["source_kind"], "proposal")
         self.assertEqual(row["status"], "review")
+
+    def test_persistent_http_reset_is_rejected(self):
+        self.assertFalse(self.session["can_reset"])
+        self.assertEqual(self.request("POST", "/api/reset", {"confirm": True})[0], 400)
+        self.assertEqual(len(self.request("GET", "/api/state")[1]["items"]), 4)
+
+    def test_invalid_input_returns_reason_and_recovers(self):
+        status, result = self.request("POST", "/api/preview", {"meeting_id": "", "notes": "example"})
+        self.assertEqual(status, 400)
+        self.assertIn("meeting ID", result["error"])
+        self.assertEqual(self.request("POST", "/api/preview", self.session["sample"])[0], 200)
+        self.assertEqual(self.request("POST", "/api/preview", self.session["sample"], {"X-Demo-Token": "caf\u00e9"})[0], 403)
