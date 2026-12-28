@@ -1,5 +1,5 @@
 """Read-only follow-up and review report."""
-from datetime import date
+from datetime import date, timedelta
 
 
 def build_report(items, today=None):
@@ -16,6 +16,9 @@ def build_report(items, today=None):
             else:
                 upcoming.append(item)
     order = lambda item: (item["due"] or "9999-12-31", item["item_id"])
-    return {"as_of": today.isoformat(), "review": sorted(review, key=order),
+    upcoming.sort(key=order)
+    return {"due_today": [x for x in upcoming if x["due"] == today.isoformat()],
+            "next_seven_days": [x for x in upcoming if date.fromisoformat(x["due"]) - today <= timedelta(days=7)],
+            "as_of": today.isoformat(), "review": sorted(review, key=order),
             "overdue": sorted(overdue, key=order), "upcoming": sorted(upcoming, key=order),
             "undated": sorted(undated, key=order)}
