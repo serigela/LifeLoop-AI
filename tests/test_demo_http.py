@@ -1,0 +1,91 @@
+import http.client
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from threading import Thread
+from datetime import date
+import unittest
+
+from demo_server import DemoHTTPServer
+from workflow.demo_service import DemoService
+
+
+class DemoHTTPTests(unittest.TestCase):
+    def setUp(self):
+        self.directory = TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.service = DemoService(Path(self.directory.name) / "demo.sqlite3", today=date(2027, 1, 15))
+        self.assertEqual(self.service.seed(), 4)
+        self.server = DemoHTTPServer(0, self.service)
+        self.thread = Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        self.addCleanup(self.stop_server)
+        self.host = f"127.0.0.1:{self.server.server_port}"
+        self.session = self.request("GET", "/api/session")[1]
+
+    def stop_server(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(timeout=2)
+
+    def request(self, method, path, payload=None, extra=None):
+        headers = {}
+        if payload is not None:
+            payload = json.dumps(payload)
+            headers = {"Content-Type": "application/json", "Origin": "http://" + self.host,
+                       "X-Demo-Token": self.server.token}
+        headers.update(extra or {})
+        connection = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=3)
+        try:
+            connection.request(method, path, body=payload, headers=headers)
+            response = connection.getresponse()
+            body = response.read()
+            return response.status, json.loads(body) if "json" in response.getheader("Content-Type") else body
+        finally:
+            connection.close()
+
+    def test_complete_http_workflow(self):
+        status, page = self.request("GET", "/")
+        self.assertEqual(status, 200)
+        self.assertIn(b"Capture meeting", page)
+        self.assertEqual(self.request("GET", "/app.js")[0], 200)
+        sample = self.session["sample"]
+        preview = self.request("POST", "/api/preview", sample)[1]
+        self.assertEqual(len(preview["items"]), 4)
+        self.assertEqual(len(self.request("GET", "/api/state")[1]["items"]), 4)
+        selected = [item["item_id"] for item in preview["items"]]
+        payload = {**sample, "selected_ids": selected}
+        self.assertEqual(self.request("POST", "/api/import", payload)[1]["created"], 4)
+        self.assertEqual(self.request("POST", "/api/import", payload)[1]["duplicates"], 4)
+        item = next(x for x in preview["items"] if not x["owner"])
+        action = {"item_id": item["item_id"], "actor": "Reviewer", "action": "approve"}
+        self.assertEqual(self.request("POST", "/api/transition", action)[0], 400)
+        self.assertEqual(self.request("POST", "/api/amend", {"item_id": item["item_id"], "actor": "Reviewer",
+                                                            "owner": "Alex", "due": "2027-01-18"})[0], 200)
+        self.assertEqual(self.request("POST", "/api/transition", action)[0], 200)
+        self.assertEqual(self.request("POST", "/api/transition", {**action, "action": "complete"})[0], 200)
+        audit = self.request("GET", "/api/audit?item_id=" + item["item_id"])[1]["audit"]
+        self.assertEqual([x["action"].split(":")[0] for x in audit],
+                         ["imported", "amend", "approve", "complete"])
+        self.assertEqual(self.request("GET", "/api/state")[1]["metrics"]["status_counts"]["completed"], 1)
+        self.assertIn(b"Schedule supplier follow-up", self.request("GET", "/api/export")[1])
+
+    def test_local_origin_token_and_stale_selection(self):
+        sample = self.session["sample"]
+        self.assertEqual(self.request("POST", "/api/import", sample, {"Origin": "https://foreign.example"})[0], 403)
+        self.assertEqual(self.request("POST", "/api/preview", sample, {"X-Demo-Token": "wrong"})[0], 403)
+        self.assertEqual(self.request("GET", "/api/state", extra={"Host": "foreign.example"})[0], 403)
+        self.assertEqual(self.request("POST", "/api/import", {**sample, "selected_ids": ["unknown"]})[0], 400)
+        self.assertEqual(len(self.request("GET", "/api/state")[1]["items"]), 4)
+        self.assertEqual(self.request("GET", "/../README.md")[0], 404)
+
+    def test_proposal_import_persists_review_source(self):
+        notes = "Alex will request quotes."
+        payload = {"meeting_id": "unstructured", "notes": notes, "mode": "proposals", "candidates": [
+            {"title": "request quotes", "kind": "task", "owner": "Alex", "due": None, "evidence": notes}]}
+        result = self.request("POST", "/api/preview", payload)[1]
+        item_id = result["items"][0]["item_id"]
+        self.assertEqual(self.request("POST", "/api/import", {**payload, "selected_ids": [item_id]})[0], 200)
+        row = next(x for x in self.request("GET", "/api/state")[1]["items"] if x["item_id"] == item_id)
+        self.assertEqual(row["source_kind"], "proposal")
+        self.assertEqual(row["status"], "review")
