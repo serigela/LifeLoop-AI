@@ -1,12 +1,13 @@
 """SQLite workflow storage with idempotent imports and an approval audit trail."""
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
+import json
 import sqlite3
 
 
 
 class WorkflowStore:
     def __init__(self, path):
-        self.connection = sqlite3.connect(path)
+        self.connection = sqlite3.connect(path, timeout=10)
         self.connection.row_factory = sqlite3.Row
         self.connection.execute("PRAGMA foreign_keys = ON")
         self.connection.executescript("""
@@ -19,6 +20,8 @@ class WorkflowStore:
                 id INTEGER PRIMARY KEY, item_id TEXT NOT NULL REFERENCES items(item_id),
                 action TEXT NOT NULL, actor TEXT NOT NULL, timestamp TEXT NOT NULL
             );
+            CREATE INDEX IF NOT EXISTS items_status_due ON items(status, due);
+            CREATE INDEX IF NOT EXISTS audit_item_id ON audit(item_id, id);
         """)
 
     def __enter__(self):
@@ -49,8 +52,36 @@ class WorkflowStore:
         rows = self.connection.execute("SELECT * FROM items ORDER BY meeting_id, item_id")
         return [dict(row) for row in rows]
 
+    def amend(self, item_id, actor, *, owner=None, due=None):
+        """Correct missing metadata without replacing provenance or source identity."""
+        if not isinstance(actor, str) or not actor.strip():
+            raise ValueError("actor is required")
+        if owner is not None and (not isinstance(owner, str) or not owner.strip() or len(owner) > 200):
+            raise ValueError("owner must be 1–200 characters")
+        if due is not None and type(due) is not date:
+            raise ValueError("due must be a date")
+        if owner is None and due is None:
+            raise ValueError("provide owner or due")
+        with self.connection:
+            row = self.connection.execute("SELECT * FROM items WHERE item_id=?", (item_id,)).fetchone()
+            if row is None or row["status"] not in {"review", "open"}:
+                raise ValueError("item not found or closed")
+            new_owner = owner.strip() if owner is not None else row["owner"]
+            new_due = due.isoformat() if due is not None else row["due"]
+            if new_owner == row["owner"] and new_due == row["due"]:
+                return False
+            cursor = self.connection.execute(
+                "UPDATE items SET owner=?, due=? WHERE item_id=? AND status=? AND owner IS ? AND due IS ?",
+                (new_owner, new_due, item_id, row["status"], row["owner"], row["due"]))
+            if cursor.rowcount != 1:
+                raise ValueError("item changed during amendment; retry")
+            payload = json.dumps({"owner": [row["owner"], new_owner], "due": [row["due"], new_due]},
+                                 ensure_ascii=False, sort_keys=True)
+            self._audit(item_id, "amend:" + payload, actor.strip())
+            return True
+
     def transition(self, item_id, action, actor):
-        if not actor.strip():
+        if not isinstance(actor, str) or not actor.strip():
             raise ValueError("actor is required")
         transitions = {"approve": ("review", "open"), "reject": ("review", "rejected"),
                        "complete": ("open", "completed")}
