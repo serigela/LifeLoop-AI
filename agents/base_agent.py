@@ -64,6 +64,7 @@ class BaseAgent(ABC):
         except Exception as e:
             logger.error(f"{self.name} failed to initialize: {e}", exc_info=True)
         finally:
+            self.running = False
             logger.info(f"{self.name} stopped")
 
     async def stop(self):
