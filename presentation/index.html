@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LifeLoop — Meeting workflow</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="brand" href="/" aria-label="LifeLoop home"><span class="logo" aria-hidden="true">L</span><span>LifeLoop<small>WORKFLOW</small></span></a>
+    <nav aria-label="Workspace navigation">
+      <button class="nav active" id="nav-all">Workspace</button>
+      <button class="nav" id="nav-review">Review queue <span id="nav-count">0</span></button>
+      <button class="nav" id="nav-followups">Follow-ups</button>
+    </nav>
+    <div class="sidebar-foot"><span class="dot"></span> Local demo <p>Synthetic example records. No external services or messages.</p></div>
+  </aside>
+  <main>
+    <header class="topbar"><div>Operations workspace <span class="slash">/</span> Meeting automation</div><a class="secondary" href="/api/export" download>Export CSV</a></header>
+    <section class="heading"><div><p class="eyebrow">MEETING AUTOMATION</p><h1>Move decisions into action.</h1><p>Extract work, resolve missing details, and keep every follow-up accountable.</p></div><button class="secondary" id="refresh">Refresh records</button></section>
+    <section class="metrics" aria-label="Workflow summary">
+      <article class="metric"><p>Open tasks &amp; decisions</p><strong id="metric-open">—</strong><small>Ready for tracking</small></article>
+      <article class="metric accent"><p>Needs review</p><strong id="metric-review">—</strong><small>Human approval required</small></article>
+      <article class="metric"><p>Overdue</p><strong id="metric-overdue">—</strong><small>Open items past deadline</small></article>
+      <article class="metric"><p>Completed</p><strong id="metric-completed">—</strong><small>Closed work items</small></article>
+    </section>
+    <div id="global-message" role="status" aria-live="polite" class="message" hidden></div>
+    <section class="panels">
+      <article class="panel composer">
+        <div class="panel-head"><div><h2>Capture meeting</h2><p>Preview before creating records.</p></div><button class="quiet" id="load-sample">Load sample</button></div>
+        <form id="capture">
+          <label for="meeting">Meeting ID</label><input id="meeting" maxlength="200" placeholder="vendor-planning" required>
+          <label for="mode">Extraction mode</label>
+          <select id="mode"><option value="tagged">Local tagged notes</option><option value="proposals">External JSON proposals</option></select>
+          <label for="notes">Meeting notes</label><textarea id="notes" rows="9" maxlength="100000" required></textarea>
+          <p class="hint" id="mode-hint">Use TASK: or DECISION: followed by a title, owner and optional ISO date. Untagged lines are flagged for review.</p>
+          <div id="candidate-field" hidden><label for="candidates">Candidate JSON</label><textarea id="candidates" rows="7" placeholder='[{"kind":"task","title":"collect quotes","evidence":"Alex will collect quotes","owner":"Alex","due":null}]'></textarea><p class="hint">Paste output from an external extractor. Each item must cite literal evidence and will require review.</p></div>
+          <button class="primary" type="submit" id="preview-button">Extract preview</button>
+        </form>
+        <div id="preview-region" class="preview" hidden>
+          <div class="panel-head"><div><h3>Extraction preview</h3><p id="preview-count"></p></div><button id="select-all" class="quiet">Select all</button></div>
+          <div id="preview-items"></div><div id="warnings"></div>
+          <button class="primary" id="import-button" disabled>Import selected</button>
+        </div>
+      </article>
+      <article class="panel queue">
+        <div class="panel-head"><div><h2 id="queue-title">Work items</h2><p id="queue-subtitle">Track decisions and action items.</p></div><button class="quiet" id="digest-button">Reminder preview</button></div>
+        <div class="filters"><label class="sr-only" for="search">Search records</label><input id="search" placeholder="Search tasks, owners, meetings…" type="search"><label class="sr-only" for="status-filter">Filter status</label><select id="status-filter"><option value="all">All statuses</option><option value="review">Needs review</option><option value="open">Open</option><option value="completed">Completed</option><option value="rejected">Rejected</option><option value="overdue">Overdue</option></select></div>
+        <div id="items" class="items" aria-live="polite"><p class="empty">Loading work items…</p></div>
+      </article>
+    </section>
+    <footer>LifeLoop AI · Local proof of concept · Human review before decisions are tracked</footer>
+  </main>
+  <dialog id="detail-dialog"><div class="dialog-head"><div><p class="eyebrow" id="detail-kind"></p><h2 id="detail-title"></h2></div><button class="quiet close" id="close-detail" aria-label="Close detail">×</button></div>
+    <div id="detail-body"></div><div class="dialog-actions" id="detail-actions"></div>
+  </dialog>
+  <dialog id="digest-dialog"><div class="dialog-head"><div><p class="eyebrow">FOLLOW-UPS</p><h2>Reminder preview</h2></div><button class="quiet close" id="close-digest" aria-label="Close reminders">×</button></div><p class="hint">Local preview only. Nothing is sent.</p><div id="digest-body"></div></dialog>
+  <script src="/app.js" defer></script>
+</body>
+</html>
