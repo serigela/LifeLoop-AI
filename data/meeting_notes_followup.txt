@@ -1,0 +1,4 @@
+Synthetic follow-up meeting, for local demonstration only.
+1. ACTION ITEM: Confirm delivery slot | owner=Taylor | due=2027-01-23
+2. DECISION: Choose delivery partner | owner=Jordan | due=2027-01-24
+• TASK: Create supplier checklist | owner=Alex
