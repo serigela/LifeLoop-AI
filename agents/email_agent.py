@@ -2,6 +2,7 @@
 Email Agent - Summarizes and prioritizes email messages.
 Uses LLM to generate intelligent summaries of unread messages.
 """
+import asyncio
 import logging
 import os
 from datetime import datetime
@@ -113,7 +114,7 @@ class EmailAgent(BaseAgent):
             from langchain_openai import ChatOpenAI
             from langchain.schema import HumanMessage
 
-            llm = ChatOpenAI(model="gpt-3.5-turbo", temperature=0.3)
+            llm = ChatOpenAI(model=os.getenv("OPENAI_MODEL", "gpt-3.5-turbo"), temperature=0.3, max_retries=1)
 
             email_text = "\n\n".join([
                 f"From: {e['from']}\nSubject: {e['subject']}\nBody: {e['body']}\nPriority: {e['priority']}"
@@ -126,11 +127,13 @@ class EmailAgent(BaseAgent):
 
 Provide a friendly, actionable summary."""
 
-            response = llm.invoke([HumanMessage(content=prompt)])
+            response = await asyncio.wait_for(llm.ainvoke([HumanMessage(content=prompt)]), timeout=20)
+            if not isinstance(response.content, str) or not response.content.strip():
+                return self._create_rule_based_summary(emails)
             return response.content
 
         except Exception as e:
-            logger.error(f"{self.name}: LLM summarization failed: {e}")
+            logger.warning("%s: LLM summarization failed (%s); using local fallback", self.name, type(e).__name__)
             return self._create_rule_based_summary(emails)
 
     async def process(self):
@@ -148,7 +151,7 @@ Provide a friendly, actionable summary."""
             "total_unread": len(self.mock_emails),
             "high_priority_count": sum(1 for e in self.mock_emails if e['priority'] == 'high'),
             "summary": summary,
-            "top_senders": list(set([e['from'] for e in self.mock_emails[:5]])),
+            "top_senders": list(dict.fromkeys(e['from'] for e in self.mock_emails[:5])),
             "analysis_timestamp": datetime.now().isoformat()
         }
 
