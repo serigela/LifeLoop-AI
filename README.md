@@ -81,3 +81,47 @@ The async message bus now tracks delivered and dropped events and allows
 slow subscribers to time out independently. Optional email LLM calls use
 an async timeout and fall back to local summaries; set OPENAI_MODEL to
 override the default model.
+
+### Extended local workflow tools
+
+```bash
+python workflow_cli.py batch data                     # preview *.txt files
+python workflow_cli.py batch data --commit            # explicit import
+python workflow_cli.py list --status review
+python workflow_cli.py list --owner Alex --search supplier
+python workflow_cli.py amend ITEM_ID --actor Reviewer --owner Alex --due 2027-01-25
+python workflow_cli.py review ITEM_ID approve --actor Reviewer
+python workflow_cli.py metrics
+python workflow_cli.py digest --as-of 2027-01-20
+python workflow_cli.py export --status open > tasks.csv
+```
+
+Batch filenames become meeting IDs; symbolic links are skipped. The parser
+accepts numbered and bulleted action items, while ambiguous prose is flagged.
+Metadata amendments retain the original item ID and source excerpt, record
+old/new values in the audit trail, and do not bypass review. CSV output
+neutralizes leading spreadsheet formula characters. Reminder digests are
+local previews, never sent automatically.
+
+The optional proposals command accepts JSON candidates from an external
+extractor (no model request is made by LifeLoop). Each candidate must have
+a literal evidence excerpt from the notes and a title, owner and ISO date
+that appear verbatim in that excerpt. Missing owner/date may be null.
+All accepted proposals require human verification, since literal evidence
+does not prove that the interpretation is correct.
+
+```json
+[{"kind":"task","title":"collect quotes","owner":"Alex","due":"2027-01-23",
+  "evidence":"Alex will collect quotes by 2027-01-23."}]
+```
+
+```bash
+python workflow_cli.py proposals MEETING_ID notes.txt candidates.json
+python workflow_cli.py proposals MEETING_ID notes.txt candidates.json --commit
+```
+
+The Workflow Review dashboard reads the default database from the project root
+without modifying it and presents searchable records, counts, and downloadable
+reports. Local databases and exported reports can contain sensitive information;
+keep them private. These features do not authenticate actors or connect to any
+external task system. The original personal analytics demo remains separate.
