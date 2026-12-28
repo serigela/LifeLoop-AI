@@ -23,6 +23,15 @@ class WorkflowStore:
             CREATE INDEX IF NOT EXISTS items_status_due ON items(status, due);
             CREATE INDEX IF NOT EXISTS audit_item_id ON audit(item_id, id);
         """)
+        # Migrate existing databases without dropping data or changing item IDs.
+        columns = {row["name"] for row in self.connection.execute("PRAGMA table_info(items)")}
+        if "source_kind" not in columns:
+            try:
+                self.connection.execute("ALTER TABLE items ADD COLUMN source_kind TEXT NOT NULL DEFAULT 'legacy'")
+                self.connection.commit()
+            except sqlite3.OperationalError:
+                if "source_kind" not in {row["name"] for row in self.connection.execute("PRAGMA table_info(items)")}:
+                    raise
 
     def __enter__(self):
         return self
@@ -40,9 +49,10 @@ class WorkflowStore:
             for item in items:
                 status = "review" if item.review_reasons else "open"
                 cursor = self.connection.execute(
-                    "INSERT OR IGNORE INTO items VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    "INSERT OR IGNORE INTO items (item_id, meeting_id, kind, title, evidence, owner, due, status, source_kind) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (item.item_id, item.meeting_id, item.kind, item.title, item.evidence,
-                     item.owner, item.due.isoformat() if item.due else None, status))
+                     item.owner, item.due.isoformat() if item.due else None, status,
+                     "proposal" if item.requires_review else "tagged"))
                 if cursor.rowcount:
                     created += 1
                     self._audit(item.item_id, "imported", "system")
@@ -89,11 +99,12 @@ class WorkflowStore:
             raise ValueError("unsupported action")
         before, after = transitions[action]
         with self.connection:
+            extra = " AND owner IS NOT NULL AND trim(owner) <> '' AND due IS NOT NULL" if action == "approve" else ""
             cursor = self.connection.execute(
-                "UPDATE items SET status=? WHERE item_id=? AND status=?",
+                "UPDATE items SET status=? WHERE item_id=? AND status=?" + extra,
                 (after, item_id, before))
             if cursor.rowcount != 1:
-                raise ValueError("item not found or invalid status transition")
+                raise ValueError("item not found, invalid status transition, or missing metadata; correct owner and deadline before approval")
             self._audit(item_id, action, actor.strip())
 
     def audit_log(self, item_id):
