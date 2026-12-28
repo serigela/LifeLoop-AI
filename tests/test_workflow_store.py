@@ -43,3 +43,20 @@ class StoreTests(unittest.TestCase):
             missing = next(item for item in report["review"] if item["title"] == "Missing")
             store.transition(missing["item_id"], "approve", "A")
             self.assertEqual(len(build_report(store.list_items())["undated"]), 1)
+
+    def test_amend_keeps_identity_and_source_evidence(self):
+        item = parse_notes("m", "TASK: Follow up").items[0]
+        with WorkflowStore(":memory:") as store:
+            store.import_items([item])
+            self.assertTrue(store.amend(item.item_id, "Reviewer", owner="Alex", due=date(2027, 1, 23)))
+            self.assertFalse(store.amend(item.item_id, "Reviewer", owner="Alex"))
+            row = store.list_items()[0]
+            self.assertEqual(row["item_id"], item.item_id)
+            self.assertEqual(row["evidence"], item.evidence)
+            self.assertEqual(row["due"], "2027-01-23")
+            self.assertEqual(row["status"], "review")
+            self.assertEqual(store.import_items([item]), 0)
+            self.assertTrue(store.audit_log(item.item_id)[-1]["action"].startswith("amend:"))
+            store.transition(item.item_id, "reject", "Reviewer")
+            with self.assertRaises(ValueError):
+                store.amend(item.item_id, "Reviewer", owner="New")
