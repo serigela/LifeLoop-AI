@@ -1,0 +1,70 @@
+"""SQLite workflow storage with idempotent imports and an approval audit trail."""
+from datetime import datetime, timezone
+import sqlite3
+
+
+
+class WorkflowStore:
+    def __init__(self, path):
+        self.connection = sqlite3.connect(path)
+        self.connection.row_factory = sqlite3.Row
+        self.connection.execute("PRAGMA foreign_keys = ON")
+        self.connection.executescript("""
+            CREATE TABLE IF NOT EXISTS items (
+                item_id TEXT PRIMARY KEY, meeting_id TEXT NOT NULL,
+                kind TEXT NOT NULL, title TEXT NOT NULL, evidence TEXT NOT NULL,
+                owner TEXT, due TEXT, status TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS audit (
+                id INTEGER PRIMARY KEY, item_id TEXT NOT NULL REFERENCES items(item_id),
+                action TEXT NOT NULL, actor TEXT NOT NULL, timestamp TEXT NOT NULL
+            );
+        """)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.connection.close()
+
+    def _audit(self, item_id, action, actor):
+        self.connection.execute("INSERT INTO audit(item_id, action, actor, timestamp) VALUES (?, ?, ?, ?)",
+                                (item_id, action, actor, datetime.now(timezone.utc).isoformat()))
+
+    def import_items(self, items):
+        created = 0
+        with self.connection:
+            for item in items:
+                status = "review" if item.review_reasons else "open"
+                cursor = self.connection.execute(
+                    "INSERT OR IGNORE INTO items VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    (item.item_id, item.meeting_id, item.kind, item.title, item.evidence,
+                     item.owner, item.due.isoformat() if item.due else None, status))
+                if cursor.rowcount:
+                    created += 1
+                    self._audit(item.item_id, "imported", "system")
+        return created
+
+    def list_items(self):
+        rows = self.connection.execute("SELECT * FROM items ORDER BY meeting_id, item_id")
+        return [dict(row) for row in rows]
+
+    def transition(self, item_id, action, actor):
+        if not actor.strip():
+            raise ValueError("actor is required")
+        transitions = {"approve": ("review", "open"), "reject": ("review", "rejected"),
+                       "complete": ("open", "completed")}
+        if action not in transitions:
+            raise ValueError("unsupported action")
+        before, after = transitions[action]
+        with self.connection:
+            cursor = self.connection.execute(
+                "UPDATE items SET status=? WHERE item_id=? AND status=?",
+                (after, item_id, before))
+            if cursor.rowcount != 1:
+                raise ValueError("item not found or invalid status transition")
+            self._audit(item_id, action, actor.strip())
+
+    def audit_log(self, item_id):
+        return [dict(row) for row in self.connection.execute(
+            "SELECT * FROM audit WHERE item_id=? ORDER BY id", (item_id,))]
