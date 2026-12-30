@@ -49,7 +49,7 @@ class WorkflowStore:
         self.connection.execute("INSERT INTO audit(id, item_id, action, actor, timestamp) VALUES (?, ?, ?, ?, ?)",
                                 (revision, item_id, action, actor, datetime.now(timezone.utc).isoformat()))
 
-    def _insert_items(self, items):
+    def _insert_items(self, items, conflicts=None):
         created = 0
         for item in items:
             status = "review" if item.review_reasons else "open"
@@ -61,7 +61,17 @@ class WorkflowStore:
             if cursor.rowcount:
                 created += 1
                 self._audit(item.item_id, "imported", "system")
+            elif conflicts is not None:
+                row = self.connection.execute("SELECT evidence, source_kind FROM items WHERE item_id=?", (item.item_id,)).fetchone()
+                if row["evidence"] != item.evidence or row["source_kind"] != ("proposal" if item.requires_review else "tagged"):
+                    conflicts.append(item.item_id)
         return created
+
+    def import_with_conflicts(self, items):
+        conflicts = []
+        with self.connection:
+            count = self._insert_items(items, conflicts)
+        return count, conflicts
 
     def import_items(self, items):
         with self.connection:

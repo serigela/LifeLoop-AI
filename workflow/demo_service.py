@@ -105,8 +105,9 @@ class DemoService:
         if not selected <= {item.item_id for item in items}:
             raise ValueError("preview is stale; extract the notes again")
         with WorkflowStore(self.path) as store:
-            created = store.import_items(item for item in items if item.item_id in selected)
-        return {"created": created, "duplicates": len(selected) - created, "warnings": list(warnings)}
+            created, conflicts = store.import_with_conflicts(item for item in items if item.item_id in selected)
+        return {"created": created, "duplicates": len(selected) - created, "conflict_ids": conflicts, "warnings": list(warnings) +
+                (["Existing item evidence differs; original records were preserved."] if conflicts else [])}
 
     @staticmethod
     def item_id(payload):
