@@ -51,4 +51,6 @@ def parse_notes(meeting_id: str, notes: str) -> ParseResult:
         if item.item_id not in seen:
             items.append(item)
             seen.add(item.item_id)
+        else:
+            warnings.append(f"Line {line_number}: duplicate work item skipped")
     return ParseResult(tuple(items), tuple(warnings))

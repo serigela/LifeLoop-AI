@@ -1,11 +1,15 @@
 """A small local application layer shared by the browser demo and HTTP tests."""
 from datetime import date
+from hashlib import sha256
+import json
+import secrets
 from workflow.candidates import validate_candidates
 from workflow.demo_data import demo_meetings, proposal_example
 from workflow.digest import reminder_digest
 from workflow.metrics import workflow_metrics
 from workflow.parser import parse_notes
 from workflow.report import build_report
+from workflow.query import filter_items
 from workflow.store import WorkflowStore
 
 
@@ -26,6 +30,12 @@ def extraction(payload):
     return result.items, result.warnings
 
 
+def preview_digest(items, warnings):
+    canonical = json.dumps({"items": [item.to_dict() for item in items], "warnings": list(warnings)},
+                           sort_keys=True, ensure_ascii=True, separators=(",", ":"))
+    return sha256(canonical.encode()).hexdigest()
+
+
 class DemoService:
     def __init__(self, path, *, today=None, disposable=False):
         self.path = path
@@ -34,6 +44,10 @@ class DemoService:
         # Initialize the database once before serving concurrent requests.
         with WorkflowStore(path):
             pass
+
+    def check_ready(self):
+        with WorkflowStore(self.path) as store:
+            store.connection.execute("SELECT item_id FROM items LIMIT 1").fetchone()
 
     def seed(self):
         sample = demo_meetings(self.today)["existing"]
@@ -63,12 +77,23 @@ class DemoService:
         return {"items": rows, "metrics": workflow_metrics(rows),
                 "report": build_report(rows, self.today), "digest": reminder_digest(rows, self.today)}
 
+    def export_items(self, search="", status=None):
+        snapshot = self.snapshot()
+        if status == "overdue":
+            return filter_items(snapshot["report"]["overdue"], search=search)
+        return filter_items(snapshot["items"], search=search, status=status)
+
     def preview(self, payload):
         items, warnings = extraction(payload)
-        return {"items": [item.to_dict() for item in items], "warnings": list(warnings)}
+        return {"items": [item.to_dict() for item in items], "warnings": list(warnings),
+                "preview_digest": preview_digest(items, warnings)}
 
     def commit(self, payload):
         items, warnings = extraction(payload)
+        supplied = payload.get("preview_digest")
+        if supplied is not None and (not isinstance(supplied, str) or not supplied.isascii() or
+                not secrets.compare_digest(supplied, preview_digest(items, warnings))):
+            raise ValueError("preview is stale; extract the notes again")
         selected = payload.get("selected_ids")
         if not isinstance(selected, list) or not selected or any(not isinstance(x, str) for x in selected):
             raise ValueError("select at least one preview item before importing")
@@ -79,13 +104,23 @@ class DemoService:
             created = store.import_items(item for item in items if item.item_id in selected)
         return {"created": created, "duplicates": len(selected) - created, "warnings": list(warnings)}
 
+    @staticmethod
+    def item_id(payload):
+        value = payload.get("item_id")
+        if not isinstance(value, str) or len(value) != 64 or any(c not in "0123456789abcdef" for c in value):
+            raise ValueError("invalid work item identifier")
+        return value
+
     def amend(self, payload):
+        item_id = self.item_id(payload)
         due = payload.get("due") or None
         if due is not None and not isinstance(due, str):
             raise ValueError("deadline must be a date string")
+        parsed = date.fromisoformat(due) if due else None
+        if parsed and parsed.isoformat() != due:
+            raise ValueError("deadline must use YYYY-MM-DD")
         with WorkflowStore(self.path) as store:
-            changed = store.amend(payload.get("item_id"), payload.get("actor"), owner=payload.get("owner") or None,
-                                  due=date.fromisoformat(due) if due else None)
+            changed = store.amend(item_id, payload.get("actor"), owner=payload.get("owner") or None, due=parsed)
         return {"changed": changed}
 
     def transition(self, payload):
@@ -93,7 +128,7 @@ class DemoService:
         if not isinstance(action, str):
             raise ValueError("invalid action")
         with WorkflowStore(self.path) as store:
-            store.transition(payload.get("item_id"), action, payload.get("actor"))
+            store.transition(self.item_id(payload), action, payload.get("actor"))
         return {"action": action}
 
     def audit(self, item_id):

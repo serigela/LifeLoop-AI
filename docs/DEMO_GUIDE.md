@@ -111,3 +111,25 @@ having validated a live model. Its default workflows are fully offline.
   not reset. No API key, Wi-Fi, or third-party platform is needed.
 - Keep the README and CI screenshot artifact available as a backup if screen
   sharing or the local browser is unavailable.
+
+
+## Presentation-day checks (2026-12-29)
+
+1. Run `python3 scripts/preflight.py` before joining the meeting. This is a
+   dependency-free HTTP rehearsal, not a screenshot or a claim of production availability.
+2. Run `python3 demo_server.py`; open the printed loopback URL. If the initial browser
+   session fails, use **Reconnect** after checking the terminal. The default session
+   is disposable; do not enter confidential employer or client notes.
+3. Load the sample, extract, point to the source excerpts, clear selection, choose
+   records, and import. Explain that re-importing identical input is idempotent;
+   the browser also submits an extraction digest to detect evidence changes.
+4. Open a flagged item, fill owner/deadline, save, approve, and show the readable
+   before-and-after audit. Filter the queue and download only matching records.
+5. Show externally supplied JSON proposals as an optional integration seam;
+   local tagged extraction is deterministic and no model call is made by the browser.
+6. Reset the disposable dataset between runs. Persistent database reset is blocked.
+
+The browser smoke test covers keyboard-friendly named controls, recovery and
+workflow completion. Run `python3 scripts/browser_smoke.py` after installing
+Playwright and Chromium. The macOS job is a separate runner check; a cancelled
+runner is not evidence of a passing or failing application test.

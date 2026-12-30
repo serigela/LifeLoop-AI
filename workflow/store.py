@@ -74,8 +74,8 @@ class WorkflowStore:
 
     def amend(self, item_id, actor, *, owner=None, due=None):
         """Correct missing metadata without replacing provenance or source identity."""
-        if not isinstance(actor, str) or not actor.strip():
-            raise ValueError("actor is required")
+        if not isinstance(actor, str) or not actor.strip() or len(actor.strip()) > 200:
+            raise ValueError("actor must be 1–200 characters")
         if owner is not None and (not isinstance(owner, str) or not owner.strip() or len(owner) > 200):
             raise ValueError("owner must be 1–200 characters")
         if due is not None and type(due) is not date:
@@ -101,8 +101,8 @@ class WorkflowStore:
             return True
 
     def transition(self, item_id, action, actor):
-        if not isinstance(actor, str) or not actor.strip():
-            raise ValueError("actor is required")
+        if not isinstance(actor, str) or not actor.strip() or len(actor.strip()) > 200:
+            raise ValueError("actor must be 1–200 characters")
         transitions = {"approve": ("review", "open"), "reject": ("review", "rejected"),
                        "complete": ("open", "completed")}
         if action not in transitions:

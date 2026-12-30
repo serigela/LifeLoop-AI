@@ -31,6 +31,10 @@ class DemoHTTPServer(ThreadingHTTPServer):
 
 
 class DemoHandler(BaseHTTPRequestHandler):
+    def setup(self):
+        super().setup()
+        self.connection.settimeout(10)
+
     def log_message(self, fmt, *args):
         # No note contents, task identifiers or secrets are written to HTTP logs.
         pass
@@ -70,6 +74,10 @@ class DemoHandler(BaseHTTPRequestHandler):
             if url.path in STATIC:
                 name, mime = STATIC[url.path]
                 self.send_data(200, (ASSETS / name).read_bytes(), mime)
+            elif url.path == "/api/health":
+                # A lightweight SQLite read distinguishes server reachability from data readiness.
+                service.check_ready()
+                self.send_json(200, {"status": "ready", "mode": "disposable" if service.disposable else "persistent"})
             elif url.path == "/api/session":
                 self.send_json(200, {"token": self.server.token, "sample": service.sample(),
                                      "proposal_sample": service.proposal_sample(), "can_reset": service.disposable})
@@ -79,10 +87,17 @@ class DemoHandler(BaseHTTPRequestHandler):
                 item_id = parse_qs(url.query).get("item_id", [""])[0]
                 self.send_json(200, {"audit": service.audit(item_id)})
             elif url.path == "/api/export":
-                csv = export_csv(service.snapshot()["items"]).encode("utf-8")
+                params = parse_qs(url.query)
+                search = params.get("search", [""])[0]
+                status = params.get("status", [None])[0]
+                if len(search) > 1000:
+                    raise ValueError("Search is too long")
+                csv = export_csv(service.export_items(search, status)).encode("utf-8")
                 self.send_data(200, csv, "text/csv; charset=utf-8", "workflow.csv")
             else:
                 self.send_json(404, {"error": "Not found"})
+        except ValueError as exc:
+            self.send_json(400, {"error": str(exc)})
         except (OSError, sqlite3.Error):
             self.send_json(500, {"error": "Local data unavailable"})
 
@@ -95,11 +110,17 @@ class DemoHandler(BaseHTTPRequestHandler):
             self.send_json(403, {"error": "Invalid local request token"})
             return
         try:
-            length = int(self.headers.get("Content-Length", "-1"))
+            lengths = self.headers.get_all("Content-Length", [])
+            if self.headers.get("Transfer-Encoding") or len(lengths) != 1 or not lengths[0].isascii() or not lengths[0].isdigit():
+                raise ValueError("Expected one decimal Content-Length and no transfer encoding")
+            length = int(lengths[0])
             if length < 0 or length > MAX_BODY or self.headers.get_content_type() != "application/json":
                 self.send_json(400, {"error": "Expected a bounded JSON request"})
                 return
-            payload = json.loads(self.rfile.read(length))
+            raw = self.rfile.read(length)
+            if len(raw) != length:
+                raise ValueError("Incomplete JSON request")
+            payload = json.loads(raw)
             if not isinstance(payload, dict):
                 raise ValueError("expected a JSON object")
             service = self.server.service
@@ -111,6 +132,8 @@ class DemoHandler(BaseHTTPRequestHandler):
                 self.send_json(404, {"error": "Not found"})
                 return
             self.send_json(200, action(payload))
+        except TimeoutError:
+            self.send_json(408, {"error": "Request timed out; retry from the preview."})
         except (UnicodeError, TypeError, RecursionError, json.JSONDecodeError):
             self.send_json(400, {"error": "Invalid request. Check the notes, JSON and selected fields."})
         except ValueError as exc:

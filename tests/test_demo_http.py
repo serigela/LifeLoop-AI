@@ -44,6 +44,19 @@ class DemoHTTPTests(unittest.TestCase):
         finally:
             connection.close()
 
+    def test_csv_export_respects_queue_filters(self):
+        import csv, io
+        status, content = self.request("GET", "/api/export?status=review")
+        self.assertEqual(status, 200)
+        rows = list(csv.DictReader(io.StringIO(content.decode())))
+        self.assertEqual(len(rows), 2)
+        self.assertTrue(all(row["status"] == "review" for row in rows))
+        self.assertEqual(self.request("GET", "/api/export?status=unknown")[0], 400)
+
+    def test_health_is_read_only_and_reports_persistence(self):
+        self.assertEqual(self.request("GET", "/api/health"), (200, {"status": "ready", "mode": "persistent"}))
+        self.assertEqual(len(self.request("GET", "/api/state")[1]["items"]), 4)
+
     def test_complete_http_workflow(self):
         status, page = self.request("GET", "/")
         self.assertEqual(status, 200)
@@ -94,6 +107,27 @@ class DemoHTTPTests(unittest.TestCase):
         self.assertFalse(self.session["can_reset"])
         self.assertEqual(self.request("POST", "/api/reset", {"confirm": True})[0], 400)
         self.assertEqual(len(self.request("GET", "/api/state")[1]["items"]), 4)
+
+    def test_preview_digest_detects_changed_source_with_same_item_identity(self):
+        original = {"meeting_id": "digest", "notes": "TASK: Review quote"}
+        preview = self.request("POST", "/api/preview", original)[1]
+        payload = {**original, "selected_ids": [preview["items"][0]["item_id"]],
+                   "preview_digest": preview["preview_digest"]}
+        self.assertEqual(self.request("POST", "/api/import", {**payload, "notes": "- TASK: Review quote"})[0], 400)
+        self.assertEqual(self.request("POST", "/api/import", payload)[1]["created"], 1)
+
+    def test_mutation_validates_identifier_actor_and_iso_date(self):
+        row = self.request("GET", "/api/state")[1]["items"][0]
+        base = {"item_id": row["item_id"], "actor": "Demo reviewer", "owner": "Alex"}
+        for patch in ({"item_id": []}, {"actor": "x" * 201}, {"due": "20270115"}):
+            self.assertEqual(self.request("POST", "/api/amend", {**base, **patch})[0], 400)
+        self.assertEqual(len(self.request("GET", "/api/audit?item_id=" + row["item_id"])[1]["audit"]), 1)
+
+    def test_invalid_http_framing_is_rejected(self):
+        for headers in ({"Content-Length": "-1"}, {"Content-Length": "9999999"}, {"Transfer-Encoding": "chunked"}):
+            with self.subTest(headers=headers):
+                self.assertEqual(self.request("POST", "/api/preview", self.session["sample"], headers)[0], 400)
+        self.assertEqual(self.request("POST", "/api/preview", self.session["sample"])[0], 200)
 
     def test_invalid_input_returns_reason_and_recovers(self):
         status, result = self.request("POST", "/api/preview", {"meeting_id": "", "notes": "example"})

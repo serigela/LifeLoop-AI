@@ -43,7 +43,9 @@ async function refresh() {
 }
 function setView(next) {
   view = next;
-  for(const key of ["all","review","followups"]) $("nav-"+key).classList.toggle("active",key===next);
+  for(const key of ["all","review","followups"]) {
+    const nav=$("nav-"+key);nav.classList.toggle("active",key===next);nav.setAttribute("aria-current",key===next?"page":"false");
+  }
   $("status-filter").value = next==="review"?"review":next==="followups"?"open":"all";
   $("queue-title").textContent = next==="review"?"Review queue":next==="followups"?"Follow-ups":"Work items";
   $("queue-subtitle").textContent = next==="review"?"Check evidence and complete missing details before approval.":next==="followups"?"Open items, ordered by deadline.":"Track decisions and action items.";
@@ -52,13 +54,20 @@ function setView(next) {
 function renderQueue() {
   if (!state) return;
   const list = $("items"); list.replaceChildren();
-  const query = $("search").value.trim().toLowerCase();
+  const terms = $("search").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const status = $("status-filter").value;
+  const params = new URLSearchParams();
+  if($("search").value.trim()) params.set("search", $("search").value.trim());
+  if(status!=="all") params.set("status", status);
+  $("export-link").href = "/api/export" + (params.size ? "?" + params : "");
+  $("export-link").title = "Export records matching the current queue filters";
   const overdue = new Set(state.report.overdue.map(x=>x.item_id));
   const rows = state.items.filter(x=>{
-    const matches = [x.title,x.owner,x.meeting_id,x.evidence].join(" ").toLowerCase().includes(query);
+    const haystack = [x.title,x.owner,x.meeting_id,x.evidence].join(" ").toLowerCase();
+    const matches = terms.every(term=>haystack.includes(term));
     return matches && (status==="all" || (status==="overdue"?overdue.has(x.item_id):x.status===status));
   }).sort((a,b)=>(a.due||"9999").localeCompare(b.due||"9999")||a.title.localeCompare(b.title));
+  $("queue-count").textContent = rows.length + " of " + state.items.length + " records";
   if(!rows.length) list.append(node("p","No matching work items.","empty"));
   for (const row of rows) {
     const card=node("div",undefined,"item"), text=node("div",undefined,"item-text");
@@ -88,6 +97,7 @@ function renderPreview(result) {
     const cb=document.createElement("input");cb.type="checkbox";cb.checked=true;cb.value=row.item_id;
     cb.addEventListener("change",()=>{if(cb.checked)selected.add(row.item_id);else selected.delete(row.item_id);updateSelection();});
     const info=node("div");info.append(node("b",row.title),node("small",row.kind+" · "+(row.owner||"Unassigned")+" · "+(row.due||"No deadline")));
+    info.append(node("small", "Source: " + row.evidence, "preview-evidence"));
     if(row.review_reasons.length)info.append(node("div",row.review_reasons.join(" · "),"warning"));
     wrap.append(cb,info);list.append(wrap);
   }
@@ -106,7 +116,7 @@ $("capture").addEventListener("submit",async event=>{
     try{payload.candidates=JSON.parse($("candidates").value);}catch{message("Candidate JSON must be a valid array.",true);return;}
   }
   invalidate();const requestRevision=revision;previewing=true;$("preview-button").disabled=true;
-  try {const result=await api("/api/preview",payload);if(revision!==requestRevision)return;previewPayload=payload;renderPreview(result);message("Preview ready. Select the records you want to import.");}
+  try {const result=await api("/api/preview",payload);if(revision!==requestRevision)return;previewPayload={...payload,preview_digest:result.preview_digest};renderPreview(result);message("Preview ready. Select the records you want to import.");}
   catch(error){if(revision===requestRevision)message(error.message,true);}finally{previewing=false;$("preview-button").disabled=false;}
 });
 $("import-button").addEventListener("click",async()=>{
@@ -116,6 +126,7 @@ $("import-button").addEventListener("click",async()=>{
   catch(error){message(error.message,true);}finally{importing=false;updateSelection();}
 });
 $("select-all").addEventListener("click",()=>{for(const cb of $("preview-items").querySelectorAll("input")){cb.checked=true;selected.add(cb.value);}updateSelection();});
+$("select-none").addEventListener("click",()=>{for(const cb of $("preview-items").querySelectorAll("input"))cb.checked=false;selected.clear();updateSelection();});
 for(const field of ["meeting","notes","candidates"]) $(field).addEventListener("input",invalidate);
 $("mode").addEventListener("change",toggleMode);
 $("load-sample").addEventListener("click",loadSample);
@@ -137,7 +148,7 @@ async function openDetail(id){
   }
   const owner=field("Owner",row.owner,"text"),due=field("Deadline",row.due,"date");owner.maxLength=200;
   body.append(labels);
-  const actorLabel=node("label","Reviewer label");const actor=document.createElement("input");actor.value="Demo reviewer";actor.required=true;actorLabel.append(actor);
+  const actorLabel=node("label","Reviewer label");const actor=document.createElement("input");actor.value="Demo reviewer";actor.required=true;actor.maxLength=200;actorLabel.append(actor);
   if(edit)body.append(actorLabel,node("p","This label is recorded for the demo audit; it is not an authenticated identity.","hint"));
   if(row.status==="review"&&(!row.owner||!row.due))body.append(node("p","Correct the missing owner and deadline, then approve.","warning"));
   let saving=false;
@@ -164,7 +175,18 @@ async function openDetail(id){
   }else if(row.status==="open")actions.append(button("Mark completed",()=>transition("complete"),"primary"));
   const auditContainer=node("div");body.append(node("h3","Audit history"),auditContainer);
   if(!$("detail-dialog").open)$("detail-dialog").showModal();
-  try{const result=await api("/api/audit?item_id="+encodeURIComponent(id));if(activeItem!==id)return;for(const entry of result.audit){const div=node("div",undefined,"audit-row");div.append(node("strong",entry.action),node("small",entry.actor+" · "+new Date(entry.timestamp).toLocaleString()));auditContainer.append(div);}}
+  try{const result=await api("/api/audit?item_id="+encodeURIComponent(id));if(activeItem!==id)return;for(const entry of result.audit){const div=node("div",undefined,"audit-row");const action=entry.action;
+    if(action.startsWith("amend:")){
+      div.append(node("strong","Metadata amended"));
+      try {
+        const changes=JSON.parse(action.slice(6));
+        for(const key of ["owner","due"]){
+          const pair=changes[key];
+          if(Array.isArray(pair)&&pair[0]!==pair[1])div.append(node("small",key+": "+(pair[0]||"Unassigned")+" → "+(pair[1]||"Unassigned")));
+        }
+      } catch { div.append(node("small","Metadata change recorded")); }
+    }else div.append(node("strong",action));
+    div.append(node("small",entry.actor+" · "+new Date(entry.timestamp).toLocaleString()));auditContainer.append(div);}}
   catch(error){reportError(error);}
 }
 $("close-detail").addEventListener("click",()=>$("detail-dialog").close());
@@ -194,7 +216,11 @@ $("reset-demo").addEventListener("click",async()=>{
   }catch(error){message(error.message,true);}
   finally{resetting=false;$("reset-demo").disabled=false;updateSelection();}
 });
-(async()=>{try{
+async function initialize(){
+  $("retry-session").hidden=true; $("preview-button").disabled=true;
+  try{
   const session=await api("/api/session");token=session.token;sample=session.sample;proposalSample=session.proposal_sample;
   $("reset-demo").hidden=!session.can_reset;loadSample();await refresh();$("preview-button").disabled=false;
-}catch(error){message(error.message,true);}})();
+}catch(error){token=null;$("retry-session").hidden=false;message(error.message,true);}}
+$("retry-session").addEventListener("click",initialize);
+initialize();

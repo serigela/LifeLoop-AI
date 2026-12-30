@@ -11,7 +11,8 @@ class CandidateTests(unittest.TestCase):
         fake = {**good, "due": "2027-01-24"}
         items, warnings = validate_candidates("m", notes, [good, fake, good])
         self.assertEqual(len(items), 1)
-        self.assertEqual(len(warnings), 1)
+        self.assertEqual(len(warnings), 2)
+        self.assertIn("duplicate", warnings[1])
         with WorkflowStore(":memory:") as store:
             store.import_items(items)
             self.assertEqual(store.list_items()[0]["status"], "review")

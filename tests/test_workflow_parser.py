@@ -27,6 +27,7 @@ class ParserTests(unittest.TestCase):
         first = parse_notes("m1", notes)
         second = parse_notes("m2", notes)
         self.assertEqual(len(first.items), 1)
+        self.assertIn("duplicate", first.warnings[0])
         self.assertNotEqual(first.items[0].item_id, second.items[0].item_id)
 
     def test_numbered_action_items_bullets_and_bom(self):

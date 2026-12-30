@@ -45,6 +45,7 @@ def run():
             try:
                 for path in ("/", "/styles.css", "/app.js"):
                     check(len(ask(path)) > 100, f"Missing asset: {path}")
+                check(ask("/api/health") == {"status": "ready", "mode": "disposable"}, "SQLite readiness failed.")
                 session = ask("/api/session")
                 check(session["can_reset"], "Demo reset unavailable.")
                 sample = session["sample"]

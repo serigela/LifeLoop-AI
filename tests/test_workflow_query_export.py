@@ -19,6 +19,12 @@ class QueryExportTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             filter_items(self.rows, status="invalid")
 
+    def test_formula_injection_after_invisible_prefixes(self):
+        from workflow.export import safe_cell
+        for value in ("\ufeff=1+1", " \u200b@SUM(A1)", "\t+42", "\r-1"):
+            self.assertEqual(safe_cell(value), "'" + value)
+        self.assertEqual(safe_cell("ordinary text"), "ordinary text")
+
     def test_formula_injection_neutralized(self):
         rows = list(csv.DictReader(io.StringIO(export_csv(self.rows))))
         self.assertEqual(rows[0]["title"], "'=FORMULA()")
