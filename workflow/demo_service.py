@@ -77,11 +77,11 @@ class DemoService:
         return {"items": rows, "metrics": workflow_metrics(rows),
                 "report": build_report(rows, self.today), "digest": reminder_digest(rows, self.today)}
 
-    def export_items(self, search="", status=None):
+    def export_items(self, search="", status=None, kind=None, meeting=None, owner=None):
         snapshot = self.snapshot()
         if status == "overdue":
-            return filter_items(snapshot["report"]["overdue"], search=search)
-        return filter_items(snapshot["items"], search=search, status=status)
+            return filter_items(snapshot["report"]["overdue"], search=search, kind=kind, meeting=meeting, owner=owner)
+        return filter_items(snapshot["items"], search=search, status=status, kind=kind, meeting=meeting, owner=owner)
 
     def preview(self, payload):
         items, warnings = extraction(payload)

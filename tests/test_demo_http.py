@@ -53,6 +53,15 @@ class DemoHTTPTests(unittest.TestCase):
         self.assertTrue(all(row["status"] == "review" for row in rows))
         self.assertEqual(self.request("GET", "/api/export?status=unknown")[0], 400)
 
+    def test_export_combines_meeting_owner_and_kind(self):
+        import csv, io
+        status, data = self.request("GET", "/api/export?meeting=operations-check-in&owner=Alex&kind=task")
+        self.assertEqual(status, 200)
+        rows = list(csv.DictReader(io.StringIO(data.decode())))
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["owner"], "Alex")
+        self.assertEqual(self.request("GET", "/api/export?kind=bad")[0], 400)
+
     def test_health_is_read_only_and_reports_persistence(self):
         self.assertEqual(self.request("GET", "/api/health"), (200, {"status": "ready", "mode": "persistent"}))
         self.assertEqual(len(self.request("GET", "/api/state")[1]["items"]), 4)

@@ -92,7 +92,10 @@ class DemoHandler(BaseHTTPRequestHandler):
                 status = params.get("status", [None])[0]
                 if len(search) > 1000:
                     raise ValueError("Search is too long")
-                csv = export_csv(service.export_items(search, status)).encode("utf-8")
+                filters = {key: params.get(key, [None])[0] for key in ("kind", "meeting", "owner")}
+                if any(value is not None and len(value) > 200 for value in filters.values()):
+                    raise ValueError("Filter is too long")
+                csv = export_csv(service.export_items(search, status, **filters)).encode("utf-8")
                 self.send_data(200, csv, "text/csv; charset=utf-8", "workflow.csv")
             else:
                 self.send_json(404, {"error": "Not found"})
