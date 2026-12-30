@@ -54,6 +54,11 @@ function renderQueue() {
   const list = $("items"); list.replaceChildren();
   const terms = $("search").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const status = $("status-filter").value;
+  const params = new URLSearchParams();
+  if($("search").value.trim()) params.set("search", $("search").value.trim());
+  if(status!=="all") params.set("status", status);
+  $("export-link").href = "/api/export" + (params.size ? "?" + params : "");
+  $("export-link").title = "Export records matching the current queue filters";
   const overdue = new Set(state.report.overdue.map(x=>x.item_id));
   const rows = state.items.filter(x=>{
     const haystack = [x.title,x.owner,x.meeting_id,x.evidence].join(" ").toLowerCase();

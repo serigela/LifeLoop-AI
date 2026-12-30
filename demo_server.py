@@ -87,10 +87,17 @@ class DemoHandler(BaseHTTPRequestHandler):
                 item_id = parse_qs(url.query).get("item_id", [""])[0]
                 self.send_json(200, {"audit": service.audit(item_id)})
             elif url.path == "/api/export":
-                csv = export_csv(service.snapshot()["items"]).encode("utf-8")
+                params = parse_qs(url.query)
+                search = params.get("search", [""])[0]
+                status = params.get("status", [None])[0]
+                if len(search) > 1000:
+                    raise ValueError("Search is too long")
+                csv = export_csv(service.export_items(search, status)).encode("utf-8")
                 self.send_data(200, csv, "text/csv; charset=utf-8", "workflow.csv")
             else:
                 self.send_json(404, {"error": "Not found"})
+        except ValueError as exc:
+            self.send_json(400, {"error": str(exc)})
         except (OSError, sqlite3.Error):
             self.send_json(500, {"error": "Local data unavailable"})
 

@@ -9,6 +9,7 @@ from workflow.digest import reminder_digest
 from workflow.metrics import workflow_metrics
 from workflow.parser import parse_notes
 from workflow.report import build_report
+from workflow.query import filter_items
 from workflow.store import WorkflowStore
 
 
@@ -75,6 +76,12 @@ class DemoService:
             rows = store.list_items()
         return {"items": rows, "metrics": workflow_metrics(rows),
                 "report": build_report(rows, self.today), "digest": reminder_digest(rows, self.today)}
+
+    def export_items(self, search="", status=None):
+        snapshot = self.snapshot()
+        if status == "overdue":
+            return filter_items(snapshot["report"]["overdue"], search=search)
+        return filter_items(snapshot["items"], search=search, status=status)
 
     def preview(self, payload):
         items, warnings = extraction(payload)

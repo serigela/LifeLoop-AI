@@ -44,6 +44,15 @@ class DemoHTTPTests(unittest.TestCase):
         finally:
             connection.close()
 
+    def test_csv_export_respects_queue_filters(self):
+        import csv, io
+        status, content = self.request("GET", "/api/export?status=review")
+        self.assertEqual(status, 200)
+        rows = list(csv.DictReader(io.StringIO(content.decode())))
+        self.assertEqual(len(rows), 2)
+        self.assertTrue(all(row["status"] == "review" for row in rows))
+        self.assertEqual(self.request("GET", "/api/export?status=unknown")[0], 400)
+
     def test_health_is_read_only_and_reports_persistence(self):
         self.assertEqual(self.request("GET", "/api/health"), (200, {"status": "ready", "mode": "persistent"}))
         self.assertEqual(len(self.request("GET", "/api/state")[1]["items"]), 4)
