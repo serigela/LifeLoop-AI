@@ -166,3 +166,11 @@ class DemoHTTPTests(unittest.TestCase):
         self.assertIn("meeting ID", result["error"])
         self.assertEqual(self.request("POST", "/api/preview", self.session["sample"])[0], 200)
         self.assertEqual(self.request("POST", "/api/preview", self.session["sample"], {"X-Demo-Token": "caf\u00e9"})[0], 403)
+
+    def test_amend_rejects_false_and_numeric_metadata(self):
+        item = self.service.snapshot()["items"][0]
+        for bad in (False, 0, []):
+            for field in ("owner", "due"):
+                status, _ = self.request("POST", "/api/amend",
+                    {"item_id": item["item_id"], "actor": "Tester", "owner": "Sam", field: bad})
+                self.assertEqual(status, 400)

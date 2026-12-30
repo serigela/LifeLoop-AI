@@ -117,14 +117,17 @@ class DemoService:
 
     def amend(self, payload):
         item_id = self.item_id(payload)
-        due = payload.get("due") or None
+        due = payload.get("due")
+        owner = payload.get("owner")
+        if owner is not None and not isinstance(owner, str):
+            raise ValueError("owner must be text")
         if due is not None and not isinstance(due, str):
             raise ValueError("deadline must be a date string")
         parsed = date.fromisoformat(due) if due else None
         if parsed and parsed.isoformat() != due:
             raise ValueError("deadline must use YYYY-MM-DD")
         with WorkflowStore(self.path) as store:
-            changed = store.amend(item_id, payload.get("actor"), owner=payload.get("owner") or None, due=parsed, expected_revision=payload.get("expected_revision"))
+            changed = store.amend(item_id, payload.get("actor"), owner=owner or None, due=parsed, expected_revision=payload.get("expected_revision"))
         return {"changed": changed}
 
     def transition(self, payload):
