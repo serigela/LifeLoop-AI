@@ -53,6 +53,13 @@ class DemoHTTPTests(unittest.TestCase):
         self.assertTrue(all(row["status"] == "review" for row in rows))
         self.assertEqual(self.request("GET", "/api/export?status=unknown")[0], 400)
 
+    def test_filtered_handoff_is_read_only(self):
+        status, result = self.request("GET", "/api/handoff?status=review")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["metrics"]["total"], 2)
+        self.assertTrue(all("evidence" not in row for row in result["items"]))
+        self.assertEqual(len(self.request("GET", "/api/state")[1]["items"]), 4)
+
     def test_export_combines_meeting_owner_and_kind(self):
         import csv, io
         status, data = self.request("GET", "/api/export?meeting=operations-check-in&owner=Alex&kind=task")

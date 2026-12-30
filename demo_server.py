@@ -86,7 +86,7 @@ class DemoHandler(BaseHTTPRequestHandler):
             elif url.path == "/api/audit":
                 item_id = parse_qs(url.query).get("item_id", [""])[0]
                 self.send_json(200, {"audit": service.audit(item_id)})
-            elif url.path == "/api/export":
+            elif url.path in {"/api/export", "/api/handoff"}:
                 params = parse_qs(url.query)
                 search = params.get("search", [""])[0]
                 status = params.get("status", [None])[0]
@@ -95,8 +95,13 @@ class DemoHandler(BaseHTTPRequestHandler):
                 filters = {key: params.get(key, [None])[0] for key in ("kind", "meeting", "owner")}
                 if any(value is not None and len(value) > 200 for value in filters.values()):
                     raise ValueError("Filter is too long")
-                csv = export_csv(service.export_items(search, status, **filters)).encode("utf-8")
-                self.send_data(200, csv, "text/csv; charset=utf-8", "workflow.csv")
+                if url.path == "/api/handoff":
+                    result = service.handoff(search=search, status=status, **filters)
+                    self.send_data(200, json.dumps(result, ensure_ascii=False, indent=2).encode(),
+                                   "application/json; charset=utf-8", "workflow-handoff.json")
+                else:
+                    csv = export_csv(service.export_items(search, status, **filters)).encode("utf-8")
+                    self.send_data(200, csv, "text/csv; charset=utf-8", "workflow.csv")
             else:
                 self.send_json(404, {"error": "Not found"})
         except ValueError as exc:

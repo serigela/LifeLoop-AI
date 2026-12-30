@@ -10,6 +10,7 @@ from workflow.metrics import workflow_metrics
 from workflow.parser import parse_notes
 from workflow.report import build_report
 from workflow.query import filter_items
+from workflow.handoff import build_handoff
 from workflow.store import WorkflowStore
 
 
@@ -82,6 +83,9 @@ class DemoService:
         if status == "overdue":
             return filter_items(snapshot["report"]["overdue"], search=search, kind=kind, meeting=meeting, owner=owner)
         return filter_items(snapshot["items"], search=search, status=status, kind=kind, meeting=meeting, owner=owner)
+
+    def handoff(self, **filters):
+        return build_handoff(self.export_items(**filters), self.today)
 
     def preview(self, payload):
         items, warnings = extraction(payload)
