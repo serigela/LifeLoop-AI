@@ -144,6 +144,11 @@ $("mode").addEventListener("change",toggleMode);
 $("load-sample").addEventListener("click",loadSample);
 $("search").addEventListener("input",renderQueue);
 $("status-filter").addEventListener("change",renderQueue);
+$("clear-filters").addEventListener("click",()=>{
+  for(const id of ["search","meeting-filter","kind-filter","owner-filter"])$(id).value="";
+  setView("all");
+  $("search").focus();
+});
 for(const id of ["meeting-filter","kind-filter","owner-filter"])$(id).addEventListener("change",renderQueue);
 for(const key of ["all","review","followups"]) $("nav-"+key).addEventListener("click",()=>setView(key));
 $("refresh").addEventListener("click",()=>refresh().then(()=>message("Records refreshed.")).catch(error=>message(error.message,true)));
