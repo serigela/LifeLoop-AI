@@ -84,8 +84,8 @@ class DemoService:
             return filter_items(snapshot["report"]["overdue"], search=search, kind=kind, meeting=meeting, owner=owner)
         return filter_items(snapshot["items"], search=search, status=status, kind=kind, meeting=meeting, owner=owner)
 
-    def handoff(self, **filters):
-        return build_handoff(self.export_items(**filters), self.today)
+    def handoff(self, *, ready_only=False, **filters):
+        return build_handoff(self.export_items(**filters), self.today, ready_only=ready_only)
 
     def preview(self, payload):
         items, warnings = extraction(payload)
