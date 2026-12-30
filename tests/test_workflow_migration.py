@@ -36,3 +36,17 @@ class MigrationTests(unittest.TestCase):
                     self.assertEqual(store.audit_log("old")[0]["action"], "complete")
                     store.import_items(parse_notes("new", "TASK: New").items)
                     self.assertEqual(len(store.list_items()), 2)
+
+    def test_reset_never_reuses_a_stale_revision(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "demo.sqlite3"
+            items = parse_notes("m", "TASK: Verify").items
+            with WorkflowStore(path) as store:
+                store.import_items(items)
+                old = store.list_items()[0]
+                for _ in range(3):
+                    store.replace_demo_items(items)
+                current = store.list_items()[0]
+                self.assertGreater(current["revision"], old["revision"])
+                with self.assertRaisesRegex(ValueError, "changed since inspection"):
+                    store.amend(old["item_id"], "Tester", owner="Sam", expected_revision=old["revision"])
