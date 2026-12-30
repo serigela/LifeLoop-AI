@@ -21,7 +21,7 @@ class QueryExportTests(unittest.TestCase):
 
     def test_formula_injection_after_invisible_prefixes(self):
         from workflow.export import safe_cell
-        for value in ("\ufeff=1+1", " \u200b@SUM(A1)", "\t+42", "\r-1"):
+        for value in ("\ufeff=1+1", " \u200b@SUM(A1)", "\u00a0\ufeff\u2003=1+1", "\t+42", "\r-1"):
             self.assertEqual(safe_cell(value), "'" + value)
         self.assertEqual(safe_cell("ordinary text"), "ordinary text")
 

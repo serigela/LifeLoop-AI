@@ -10,7 +10,10 @@ def safe_cell(value):
         return ""
     value = str(value)
     # Spreadsheet parsers can discard leading BOMs, whitespace, or control characters.
-    stripped = value.lstrip("\ufeff\u200b \t\r\n\v\f")
+    index = 0
+    while index < len(value) and (value[index].isspace() or value[index] in "\ufeff\u200b"):
+        index += 1
+    stripped = value[index:]
     if stripped.startswith(("=", "+", "-", "@")) or value.startswith(("\t", "\r", "\n")):
         return "'" + value
     return value
