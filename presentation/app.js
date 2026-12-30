@@ -64,6 +64,8 @@ function renderQueue() {
   if(status!=="all") params.set("status", status);
   if(meeting)params.set("meeting",meeting);if(kind)params.set("kind",kind);
   $("export-link").href = "/api/export" + (params.size ? "?" + params : "");
+  $("handoff-link").href = "/api/handoff" + (params.size ? "?" + params : "");
+  $("handoff-link").title = "Download filtered summary (without raw evidence)";
   $("export-link").title = "Export records matching the current queue filters";
   const overdue = new Set(state.report.overdue.map(x=>x.item_id));
   const rows = state.items.filter(x=>{

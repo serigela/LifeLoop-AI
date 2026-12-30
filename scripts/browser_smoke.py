@@ -57,6 +57,16 @@ def main():
                     page.locator("#search").fill("supplier schedule")
                     expect(page.locator("#queue-count")).to_have_text("1 of 8 records")
                     page.locator("#search").clear()
+                    page.locator("#meeting-filter").select_option("vendor-planning")
+                    page.locator("#kind-filter").select_option("decision")
+                    expect(page.locator("#queue-count")).to_have_text("1 of 8 records")
+                    with page.expect_download() as handoff:
+                        page.get_by_role("link", name="Handoff JSON").click()
+                    import json
+                    payload=json.loads(handoff.value.path().read_text())
+                    assert payload["metrics"]["total"] == 1 and "evidence" not in payload["items"][0]
+                    page.locator("#meeting-filter").select_option("")
+                    page.locator("#kind-filter").select_option("")
                     page.get_by_role("button", name="Review queue").click()
                     expect(page.locator("#queue-title")).to_have_text("Review queue")
                     page.get_by_role("button", name="Inspect Schedule supplier follow-up").click()
