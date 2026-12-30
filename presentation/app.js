@@ -216,7 +216,11 @@ $("reset-demo").addEventListener("click",async()=>{
   }catch(error){message(error.message,true);}
   finally{resetting=false;$("reset-demo").disabled=false;updateSelection();}
 });
-(async()=>{try{
+async function initialize(){
+  $("retry-session").hidden=true; $("preview-button").disabled=true;
+  try{
   const session=await api("/api/session");token=session.token;sample=session.sample;proposalSample=session.proposal_sample;
   $("reset-demo").hidden=!session.can_reset;loadSample();await refresh();$("preview-button").disabled=false;
-}catch(error){message(error.message,true);}})();
+}catch(error){token=null;$("retry-session").hidden=false;message(error.message,true);}}
+$("retry-session").addEventListener("click",initialize);
+initialize();

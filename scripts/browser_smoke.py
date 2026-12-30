@@ -111,6 +111,14 @@ def main():
                     expect(page.locator("#preview-region")).to_be_hidden()
                     page.screenshot(path=str(artifacts / "reset.png"), full_page=True)
                     assert not errors, errors
+                    # Recover gracefully from a failed initial session request.
+                    page.route("**/api/session", lambda route: route.abort())
+                    page.reload()
+                    expect(page.get_by_role("button", name="Reconnect")).to_be_visible()
+                    page.unroute("**/api/session")
+                    page.get_by_role("button", name="Reconnect").click()
+                    expect(page.locator("#metric-open")).to_have_text("2")
+                    expect(page.get_by_role("button", name="Reconnect")).to_be_hidden()
                     browser.close()
                     print("Browser smoke passed: stale preview, partial import, duplicates, filters, amend, approve, complete, reminders, CSV, reload, proposal recovery, reset, mobile.")
             finally:
