@@ -1,5 +1,8 @@
 """A small local application layer shared by the browser demo and HTTP tests."""
 from datetime import date
+from hashlib import sha256
+import json
+import secrets
 from workflow.candidates import validate_candidates
 from workflow.demo_data import demo_meetings, proposal_example
 from workflow.digest import reminder_digest
@@ -24,6 +27,12 @@ def extraction(payload):
         raise ValueError("unknown extraction mode")
     result = parse_notes(meeting, notes)
     return result.items, result.warnings
+
+
+def preview_digest(items, warnings):
+    canonical = json.dumps({"items": [item.to_dict() for item in items], "warnings": list(warnings)},
+                           sort_keys=True, ensure_ascii=True, separators=(",", ":"))
+    return sha256(canonical.encode()).hexdigest()
 
 
 class DemoService:
@@ -65,10 +74,15 @@ class DemoService:
 
     def preview(self, payload):
         items, warnings = extraction(payload)
-        return {"items": [item.to_dict() for item in items], "warnings": list(warnings)}
+        return {"items": [item.to_dict() for item in items], "warnings": list(warnings),
+                "preview_digest": preview_digest(items, warnings)}
 
     def commit(self, payload):
         items, warnings = extraction(payload)
+        supplied = payload.get("preview_digest")
+        if supplied is not None and (not isinstance(supplied, str) or not supplied.isascii() or
+                not secrets.compare_digest(supplied, preview_digest(items, warnings))):
+            raise ValueError("preview is stale; extract the notes again")
         selected = payload.get("selected_ids")
         if not isinstance(selected, list) or not selected or any(not isinstance(x, str) for x in selected):
             raise ValueError("select at least one preview item before importing")

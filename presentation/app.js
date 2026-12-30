@@ -106,7 +106,7 @@ $("capture").addEventListener("submit",async event=>{
     try{payload.candidates=JSON.parse($("candidates").value);}catch{message("Candidate JSON must be a valid array.",true);return;}
   }
   invalidate();const requestRevision=revision;previewing=true;$("preview-button").disabled=true;
-  try {const result=await api("/api/preview",payload);if(revision!==requestRevision)return;previewPayload=payload;renderPreview(result);message("Preview ready. Select the records you want to import.");}
+  try {const result=await api("/api/preview",payload);if(revision!==requestRevision)return;previewPayload={...payload,preview_digest:result.preview_digest};renderPreview(result);message("Preview ready. Select the records you want to import.");}
   catch(error){if(revision===requestRevision)message(error.message,true);}finally{previewing=false;$("preview-button").disabled=false;}
 });
 $("import-button").addEventListener("click",async()=>{

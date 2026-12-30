@@ -95,6 +95,14 @@ class DemoHTTPTests(unittest.TestCase):
         self.assertEqual(self.request("POST", "/api/reset", {"confirm": True})[0], 400)
         self.assertEqual(len(self.request("GET", "/api/state")[1]["items"]), 4)
 
+    def test_preview_digest_detects_changed_source_with_same_item_identity(self):
+        original = {"meeting_id": "digest", "notes": "TASK: Review quote"}
+        preview = self.request("POST", "/api/preview", original)[1]
+        payload = {**original, "selected_ids": [preview["items"][0]["item_id"]],
+                   "preview_digest": preview["preview_digest"]}
+        self.assertEqual(self.request("POST", "/api/import", {**payload, "notes": "- TASK: Review quote"})[0], 400)
+        self.assertEqual(self.request("POST", "/api/import", payload)[1]["created"], 1)
+
     def test_mutation_validates_identifier_actor_and_iso_date(self):
         row = self.request("GET", "/api/state")[1]["items"][0]
         base = {"item_id": row["item_id"], "actor": "Demo reviewer", "owner": "Alex"}
