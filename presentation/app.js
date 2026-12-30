@@ -52,13 +52,15 @@ function setView(next) {
 function renderQueue() {
   if (!state) return;
   const list = $("items"); list.replaceChildren();
-  const query = $("search").value.trim().toLowerCase();
+  const terms = $("search").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const status = $("status-filter").value;
   const overdue = new Set(state.report.overdue.map(x=>x.item_id));
   const rows = state.items.filter(x=>{
-    const matches = [x.title,x.owner,x.meeting_id,x.evidence].join(" ").toLowerCase().includes(query);
+    const haystack = [x.title,x.owner,x.meeting_id,x.evidence].join(" ").toLowerCase();
+    const matches = terms.every(term=>haystack.includes(term));
     return matches && (status==="all" || (status==="overdue"?overdue.has(x.item_id):x.status===status));
   }).sort((a,b)=>(a.due||"9999").localeCompare(b.due||"9999")||a.title.localeCompare(b.title));
+  $("queue-count").textContent = rows.length + " of " + state.items.length + " records";
   if(!rows.length) list.append(node("p","No matching work items.","empty"));
   for (const row of rows) {
     const card=node("div",undefined,"item"), text=node("div",undefined,"item-text");

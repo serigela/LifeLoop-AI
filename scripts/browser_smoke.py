@@ -54,6 +54,8 @@ def main():
                     expect(page.locator("#global-message")).to_contain_text("0 created · 4 already existed")
                     page.locator("#search").fill("no-matching-synthetic-record")
                     expect(page.locator("#items")).to_contain_text("No matching work items")
+                    page.locator("#search").fill("supplier schedule")
+                    expect(page.locator("#queue-count")).to_have_text("1 of 8 records")
                     page.locator("#search").clear()
                     page.get_by_role("button", name="Review queue").click()
                     expect(page.locator("#queue-title")).to_have_text("Review queue")
