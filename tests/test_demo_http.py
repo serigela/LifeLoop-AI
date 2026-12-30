@@ -95,6 +95,12 @@ class DemoHTTPTests(unittest.TestCase):
         self.assertEqual(self.request("POST", "/api/reset", {"confirm": True})[0], 400)
         self.assertEqual(len(self.request("GET", "/api/state")[1]["items"]), 4)
 
+    def test_invalid_http_framing_is_rejected(self):
+        for headers in ({"Content-Length": "-1"}, {"Content-Length": "9999999"}, {"Transfer-Encoding": "chunked"}):
+            with self.subTest(headers=headers):
+                self.assertEqual(self.request("POST", "/api/preview", self.session["sample"], headers)[0], 400)
+        self.assertEqual(self.request("POST", "/api/preview", self.session["sample"])[0], 200)
+
     def test_invalid_input_returns_reason_and_recovers(self):
         status, result = self.request("POST", "/api/preview", {"meeting_id": "", "notes": "example"})
         self.assertEqual(status, 400)

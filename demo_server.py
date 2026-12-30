@@ -31,6 +31,10 @@ class DemoHTTPServer(ThreadingHTTPServer):
 
 
 class DemoHandler(BaseHTTPRequestHandler):
+    def setup(self):
+        super().setup()
+        self.connection.settimeout(10)
+
     def log_message(self, fmt, *args):
         # No note contents, task identifiers or secrets are written to HTTP logs.
         pass
@@ -95,11 +99,17 @@ class DemoHandler(BaseHTTPRequestHandler):
             self.send_json(403, {"error": "Invalid local request token"})
             return
         try:
-            length = int(self.headers.get("Content-Length", "-1"))
+            lengths = self.headers.get_all("Content-Length", [])
+            if self.headers.get("Transfer-Encoding") or len(lengths) != 1 or not lengths[0].isascii() or not lengths[0].isdigit():
+                raise ValueError("Expected one decimal Content-Length and no transfer encoding")
+            length = int(lengths[0])
             if length < 0 or length > MAX_BODY or self.headers.get_content_type() != "application/json":
                 self.send_json(400, {"error": "Expected a bounded JSON request"})
                 return
-            payload = json.loads(self.rfile.read(length))
+            raw = self.rfile.read(length)
+            if len(raw) != length:
+                raise ValueError("Incomplete JSON request")
+            payload = json.loads(raw)
             if not isinstance(payload, dict):
                 raise ValueError("expected a JSON object")
             service = self.server.service
@@ -111,6 +121,8 @@ class DemoHandler(BaseHTTPRequestHandler):
                 self.send_json(404, {"error": "Not found"})
                 return
             self.send_json(200, action(payload))
+        except TimeoutError:
+            self.send_json(408, {"error": "Request timed out; retry from the preview."})
         except (UnicodeError, TypeError, RecursionError, json.JSONDecodeError):
             self.send_json(400, {"error": "Invalid request. Check the notes, JSON and selected fields."})
         except ValueError as exc:
