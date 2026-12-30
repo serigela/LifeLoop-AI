@@ -44,6 +44,10 @@ class DemoService:
         with WorkflowStore(path):
             pass
 
+    def check_ready(self):
+        with WorkflowStore(self.path) as store:
+            store.connection.execute("SELECT item_id FROM items LIMIT 1").fetchone()
+
     def seed(self):
         sample = demo_meetings(self.today)["existing"]
         items, _ = extraction(sample)

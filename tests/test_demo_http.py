@@ -44,6 +44,10 @@ class DemoHTTPTests(unittest.TestCase):
         finally:
             connection.close()
 
+    def test_health_is_read_only_and_reports_persistence(self):
+        self.assertEqual(self.request("GET", "/api/health"), (200, {"status": "ready", "mode": "persistent"}))
+        self.assertEqual(len(self.request("GET", "/api/state")[1]["items"]), 4)
+
     def test_complete_http_workflow(self):
         status, page = self.request("GET", "/")
         self.assertEqual(status, 200)

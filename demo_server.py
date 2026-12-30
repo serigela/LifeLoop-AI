@@ -74,6 +74,10 @@ class DemoHandler(BaseHTTPRequestHandler):
             if url.path in STATIC:
                 name, mime = STATIC[url.path]
                 self.send_data(200, (ASSETS / name).read_bytes(), mime)
+            elif url.path == "/api/health":
+                # A lightweight SQLite read distinguishes server reachability from data readiness.
+                service.check_ready()
+                self.send_json(200, {"status": "ready", "mode": "disposable" if service.disposable else "persistent"})
             elif url.path == "/api/session":
                 self.send_json(200, {"token": self.server.token, "sample": service.sample(),
                                      "proposal_sample": service.proposal_sample(), "can_reset": service.disposable})
