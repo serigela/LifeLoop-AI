@@ -36,4 +36,6 @@ def validate_candidates(meeting_id, notes, candidates):
         if item.item_id not in seen:
             items.append(item)
             seen.add(item.item_id)
+        else:
+            warnings.append(f"Candidate {index}: duplicate work item skipped")
     return items, warnings
