@@ -66,6 +66,8 @@ def main():
                     dialog.get_by_label("Deadline", exact=True).fill("2027-01-25")
                     dialog.get_by_role("button", name="Save metadata").click()
                     expect(dialog.get_by_role("button", name="Approve for tracking")).to_be_enabled()
+                    expect(dialog).to_contain_text("Metadata amended")
+                    expect(dialog).to_contain_text("owner: Unassigned → Alex")
                     dialog.get_by_role("button", name="Approve for tracking").click()
                     dialog.get_by_role("button", name="Mark completed").wait_for()
                     dialog.get_by_role("button", name="Mark completed").click()

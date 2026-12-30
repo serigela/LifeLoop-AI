@@ -175,7 +175,18 @@ async function openDetail(id){
   }else if(row.status==="open")actions.append(button("Mark completed",()=>transition("complete"),"primary"));
   const auditContainer=node("div");body.append(node("h3","Audit history"),auditContainer);
   if(!$("detail-dialog").open)$("detail-dialog").showModal();
-  try{const result=await api("/api/audit?item_id="+encodeURIComponent(id));if(activeItem!==id)return;for(const entry of result.audit){const div=node("div",undefined,"audit-row");div.append(node("strong",entry.action),node("small",entry.actor+" · "+new Date(entry.timestamp).toLocaleString()));auditContainer.append(div);}}
+  try{const result=await api("/api/audit?item_id="+encodeURIComponent(id));if(activeItem!==id)return;for(const entry of result.audit){const div=node("div",undefined,"audit-row");const action=entry.action;
+    if(action.startsWith("amend:")){
+      div.append(node("strong","Metadata amended"));
+      try {
+        const changes=JSON.parse(action.slice(6));
+        for(const key of ["owner","due"]){
+          const pair=changes[key];
+          if(Array.isArray(pair)&&pair[0]!==pair[1])div.append(node("small",key+": "+(pair[0]||"Unassigned")+" → "+(pair[1]||"Unassigned")));
+        }
+      } catch { div.append(node("small","Metadata change recorded")); }
+    }else div.append(node("strong",action));
+    div.append(node("small",entry.actor+" · "+new Date(entry.timestamp).toLocaleString()));auditContainer.append(div);}}
   catch(error){reportError(error);}
 }
 $("close-detail").addEventListener("click",()=>$("detail-dialog").close());
