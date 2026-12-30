@@ -139,6 +139,14 @@ class DemoHTTPTests(unittest.TestCase):
         self.assertEqual(self.request("POST", "/api/import", {**payload, "notes": "- TASK: Review quote"})[0], 400)
         self.assertEqual(self.request("POST", "/api/import", payload)[1]["created"], 1)
 
+    def test_stale_revision_is_rejected_without_second_audit(self):
+        item=next(x for x in self.request("GET","/api/state")[1]["items"] if x["status"]=="review")
+        payload={"item_id":item["item_id"],"actor":"Reviewer","owner":"Alex","expected_revision":item["revision"]}
+        if item["owner"] == "Alex": payload["owner"]="Taylor"
+        self.assertEqual(self.request("POST","/api/amend",payload)[0],200)
+        self.assertEqual(self.request("POST","/api/amend",{**payload,"owner":"Jordan"})[0],400)
+        self.assertEqual(len(self.service.audit(item["item_id"])),2)
+
     def test_mutation_validates_identifier_actor_and_iso_date(self):
         row = self.request("GET", "/api/state")[1]["items"][0]
         base = {"item_id": row["item_id"], "actor": "Demo reviewer", "owner": "Alex"}

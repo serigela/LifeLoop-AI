@@ -124,7 +124,7 @@ class DemoService:
         if parsed and parsed.isoformat() != due:
             raise ValueError("deadline must use YYYY-MM-DD")
         with WorkflowStore(self.path) as store:
-            changed = store.amend(item_id, payload.get("actor"), owner=payload.get("owner") or None, due=parsed)
+            changed = store.amend(item_id, payload.get("actor"), owner=payload.get("owner") or None, due=parsed, expected_revision=payload.get("expected_revision"))
         return {"changed": changed}
 
     def transition(self, payload):
@@ -132,7 +132,7 @@ class DemoService:
         if not isinstance(action, str):
             raise ValueError("invalid action")
         with WorkflowStore(self.path) as store:
-            store.transition(self.item_id(payload), action, payload.get("actor"))
+            store.transition(self.item_id(payload), action, payload.get("actor"), expected_revision=payload.get("expected_revision"))
         return {"action": action}
 
     def audit(self, item_id):
