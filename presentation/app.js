@@ -65,6 +65,9 @@ function renderQueue() {
   if(meeting)params.set("meeting",meeting);if(kind)params.set("kind",kind);
   $("export-link").href = "/api/export" + (params.size ? "?" + params : "");
   $("handoff-link").href = "/api/handoff" + (params.size ? "?" + params : "");
+  const readyParams=new URLSearchParams(params);readyParams.set("scope","ready");
+  $("ready-handoff-link").href="/api/handoff?"+readyParams;
+  $("ready-handoff-link").title="Download open, assigned and dated items only";
   $("handoff-link").title = "Download filtered summary (without raw evidence)";
   $("export-link").title = "Export records matching the current queue filters";
   const overdue = new Set(state.report.overdue.map(x=>x.item_id));
