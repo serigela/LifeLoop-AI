@@ -180,7 +180,9 @@ async function openDetail(id){
   if(row.status==="review"){
     const approve=button("Approve for tracking",()=>transition("approve"),"primary");approve.disabled=!row.owner||!row.due;actions.append(approve,button("Reject",()=>transition("reject"),"danger"));
   }else if(row.status==="open")actions.append(button("Mark completed",()=>transition("complete"),"primary"));
-  const auditContainer=node("div");body.append(node("h3","Audit history"),auditContainer);
+  const auditContainer=node("div"), auditLink=node("a","Download audit CSV","secondary");
+  auditLink.href="/api/audit/export?item_id="+encodeURIComponent(id);auditLink.download="workflow-audit.csv";
+  body.append(node("h3","Audit history"),auditLink,auditContainer);
   if(!$("detail-dialog").open)$("detail-dialog").showModal();
   try{const result=await api("/api/audit?item_id="+encodeURIComponent(id));if(activeItem!==id)return;for(const entry of result.audit){const div=node("div",undefined,"audit-row");const action=entry.action;
     if(action.startsWith("amend:")){

@@ -78,6 +78,9 @@ def main():
                     expect(dialog.get_by_role("button", name="Approve for tracking")).to_be_enabled()
                     expect(dialog).to_contain_text("Metadata amended")
                     expect(dialog).to_contain_text("owner: Unassigned → Alex")
+                    with page.expect_download() as audit_download:
+                        dialog.get_by_role("link",name="Download audit CSV").click()
+                    assert "amend:" in audit_download.value.path().read_text()
                     dialog.get_by_role("button", name="Approve for tracking").click()
                     dialog.get_by_role("button", name="Mark completed").wait_for()
                     dialog.get_by_role("button", name="Mark completed").click()
