@@ -14,6 +14,7 @@ from workflow.metrics import workflow_metrics
 from workflow.parser import parse_notes
 from workflow.query import filter_items
 from workflow.report import build_report
+from workflow.read_only import read_items
 from workflow.store import WorkflowStore
 
 
@@ -71,21 +72,18 @@ def main(argv=None):
             if args.command == "import" or getattr(args, "commit", False):
                 with WorkflowStore(args.db) as store:
                     output["created"] = store.import_items(items)
+        elif args.command in {"report", "digest", "metrics", "list", "export"}:
+            rows=read_items(args.db)
+            if args.command=="report": output=build_report(rows,args.as_of)
+            elif args.command=="digest": output=reminder_digest(rows,args.as_of)
+            elif args.command=="metrics": output=workflow_metrics(rows)
+            else:
+                output=filter_items(rows,search=args.search,status=args.status,owner=args.owner,kind=args.kind,meeting=args.meeting)
+                if args.command=="export":
+                    print(export_csv(output),end="");return
         else:
             with WorkflowStore(args.db) as store:
-                if args.command == "report":
-                    output = build_report(store.list_items(), args.as_of)
-                elif args.command == "digest":
-                    output = reminder_digest(store.list_items(), args.as_of)
-                elif args.command == "metrics":
-                    output = workflow_metrics(store.list_items())
-                elif args.command in ("list", "export"):
-                    output = filter_items(store.list_items(), search=args.search, status=args.status,
-                                          owner=args.owner, kind=args.kind, meeting=args.meeting)
-                    if args.command == "export":
-                        print(export_csv(output), end="")
-                        return
-                elif args.command == "review":
+                if args.command == "review":
                     store.transition(args.item_id, args.action, args.actor)
                     output = {"item_id": args.item_id, "action": args.action}
                 elif args.command == "amend":

@@ -20,6 +20,20 @@ class WorkflowConcurrencyTests(unittest.TestCase):
             self.assertEqual(sum(r["duplicates"] for r in results), 7)
             self.assertEqual(len(service.audit(item_id)), 1)
 
+    def test_stale_revision_prevents_overwriting_an_amendment(self):
+        from workflow.store import WorkflowStore
+        from workflow.parser import parse_notes
+        with TemporaryDirectory() as folder:
+            with WorkflowStore(Path(folder) / "revision.sqlite3") as store:
+                item = parse_notes("m", "TASK: Review").items[0]
+                store.import_items([item])
+                revision=store.list_items()[0]["revision"]
+                store.amend(item.item_id, "First", owner="Alex", expected_revision=revision)
+                with self.assertRaisesRegex(ValueError, "changed since inspection"):
+                    store.amend(item.item_id, "Second", owner="Taylor", expected_revision=revision)
+                self.assertEqual(store.list_items()[0]["owner"], "Alex")
+                self.assertEqual(len(store.audit_log(item.item_id)), 2)
+
     def test_competing_approvals_cannot_create_duplicate_audit_events(self):
         with TemporaryDirectory() as directory:
             service = DemoService(Path(directory) / "workflow.sqlite3")

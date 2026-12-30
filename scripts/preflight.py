@@ -63,6 +63,9 @@ def run():
                     ask("/api/transition", {"item_id": id_, "actor": "Preflight", "action": action})
                 check(ask("/api/state")["metrics"]["status_counts"]["completed"] == 1, "Completion not recorded.")
                 check(len(ask("/api/audit?item_id=" + id_)["audit"]) == 4, "Audit trail incomplete.")
+                check(b"amend:" in ask("/api/audit/export?item_id=" + id_), "Audit download incomplete.")
+                handoff=ask("/api/handoff?status=completed")
+                check(handoff["metrics"]["total"] == 1 and "evidence" not in handoff["items"][0], "Handoff scope failed.")
                 check(b"Schedule supplier follow-up" in ask("/api/export"), "Missing CSV record.")
                 proposal = session["proposal_sample"]
                 grounded = ask("/api/preview", proposal)

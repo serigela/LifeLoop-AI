@@ -8,6 +8,14 @@ from workflow.store import WorkflowStore
 
 
 class ReadOnlyTests(unittest.TestCase):
+    def test_cli_query_does_not_create_missing_database(self):
+        import subprocess, sys
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)/"missing.sqlite3"
+            result=subprocess.run([sys.executable,"workflow_cli.py","--db",str(path),"list"],capture_output=True)
+            self.assertNotEqual(result.returncode,0)
+            self.assertFalse(path.exists())
+
     def test_missing_database_is_not_created(self):
         with tempfile.TemporaryDirectory() as folder:
             db = Path(folder) / "test.sqlite3"

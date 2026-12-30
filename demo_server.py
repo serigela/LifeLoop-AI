@@ -12,7 +12,7 @@ import tempfile
 from urllib.parse import parse_qs, urlsplit
 
 from workflow.demo_service import DemoService
-from workflow.export import export_csv
+from workflow.export import export_csv, export_audit
 
 ASSETS = Path(__file__).resolve().parent / "presentation"
 MAX_BODY = 500_000
@@ -83,17 +83,30 @@ class DemoHandler(BaseHTTPRequestHandler):
                                      "proposal_sample": service.proposal_sample(), "can_reset": service.disposable})
             elif url.path == "/api/state":
                 self.send_json(200, service.snapshot())
+            elif url.path == "/api/audit/export":
+                item_id = parse_qs(url.query).get("item_id", [""])[0]
+                service.item_id({"item_id": item_id})
+                self.send_data(200, export_audit(service.audit(item_id)).encode(),
+                               "text/csv; charset=utf-8", "workflow-audit.csv")
             elif url.path == "/api/audit":
                 item_id = parse_qs(url.query).get("item_id", [""])[0]
                 self.send_json(200, {"audit": service.audit(item_id)})
-            elif url.path == "/api/export":
+            elif url.path in {"/api/export", "/api/handoff"}:
                 params = parse_qs(url.query)
                 search = params.get("search", [""])[0]
                 status = params.get("status", [None])[0]
                 if len(search) > 1000:
                     raise ValueError("Search is too long")
-                csv = export_csv(service.export_items(search, status)).encode("utf-8")
-                self.send_data(200, csv, "text/csv; charset=utf-8", "workflow.csv")
+                filters = {key: params.get(key, [None])[0] for key in ("kind", "meeting", "owner")}
+                if any(value is not None and len(value) > 200 for value in filters.values()):
+                    raise ValueError("Filter is too long")
+                if url.path == "/api/handoff":
+                    result = service.handoff(search=search, status=status, **filters)
+                    self.send_data(200, json.dumps(result, ensure_ascii=False, indent=2).encode(),
+                                   "application/json; charset=utf-8", "workflow-handoff.json")
+                else:
+                    csv = export_csv(service.export_items(search, status, **filters)).encode("utf-8")
+                    self.send_data(200, csv, "text/csv; charset=utf-8", "workflow.csv")
             else:
                 self.send_json(404, {"error": "Not found"})
         except ValueError as exc:

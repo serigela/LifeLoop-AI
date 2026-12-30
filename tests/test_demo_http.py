@@ -53,6 +53,29 @@ class DemoHTTPTests(unittest.TestCase):
         self.assertTrue(all(row["status"] == "review" for row in rows))
         self.assertEqual(self.request("GET", "/api/export?status=unknown")[0], 400)
 
+    def test_audit_download_is_scoped_to_item(self):
+        item = self.request("GET", "/api/state")[1]["items"][0]
+        status, data = self.request("GET", "/api/audit/export?item_id=" + item["item_id"])
+        self.assertEqual(status, 200)
+        self.assertIn(item["item_id"].encode(), data)
+        self.assertEqual(self.request("GET", "/api/audit/export?item_id=bad")[0], 400)
+
+    def test_filtered_handoff_is_read_only(self):
+        status, result = self.request("GET", "/api/handoff?status=review")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["metrics"]["total"], 2)
+        self.assertTrue(all("evidence" not in row for row in result["items"]))
+        self.assertEqual(len(self.request("GET", "/api/state")[1]["items"]), 4)
+
+    def test_export_combines_meeting_owner_and_kind(self):
+        import csv, io
+        status, data = self.request("GET", "/api/export?meeting=operations-check-in&owner=Alex&kind=task")
+        self.assertEqual(status, 200)
+        rows = list(csv.DictReader(io.StringIO(data.decode())))
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["owner"], "Alex")
+        self.assertEqual(self.request("GET", "/api/export?kind=bad")[0], 400)
+
     def test_health_is_read_only_and_reports_persistence(self):
         self.assertEqual(self.request("GET", "/api/health"), (200, {"status": "ready", "mode": "persistent"}))
         self.assertEqual(len(self.request("GET", "/api/state")[1]["items"]), 4)
@@ -115,6 +138,14 @@ class DemoHTTPTests(unittest.TestCase):
                    "preview_digest": preview["preview_digest"]}
         self.assertEqual(self.request("POST", "/api/import", {**payload, "notes": "- TASK: Review quote"})[0], 400)
         self.assertEqual(self.request("POST", "/api/import", payload)[1]["created"], 1)
+
+    def test_stale_revision_is_rejected_without_second_audit(self):
+        item=next(x for x in self.request("GET","/api/state")[1]["items"] if x["status"]=="review")
+        payload={"item_id":item["item_id"],"actor":"Reviewer","owner":"Alex","expected_revision":item["revision"]}
+        if item["owner"] == "Alex": payload["owner"]="Taylor"
+        self.assertEqual(self.request("POST","/api/amend",payload)[0],200)
+        self.assertEqual(self.request("POST","/api/amend",{**payload,"owner":"Jordan"})[0],400)
+        self.assertEqual(len(self.service.audit(item["item_id"])),2)
 
     def test_mutation_validates_identifier_actor_and_iso_date(self):
         row = self.request("GET", "/api/state")[1]["items"][0]

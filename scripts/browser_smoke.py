@@ -57,6 +57,16 @@ def main():
                     page.locator("#search").fill("supplier schedule")
                     expect(page.locator("#queue-count")).to_have_text("1 of 8 records")
                     page.locator("#search").clear()
+                    page.locator("#meeting-filter").select_option("vendor-planning")
+                    page.locator("#kind-filter").select_option("decision")
+                    expect(page.locator("#queue-count")).to_have_text("1 of 8 records")
+                    with page.expect_download() as handoff:
+                        page.get_by_role("link", name="Handoff JSON").click()
+                    import json
+                    payload=json.loads(handoff.value.path().read_text())
+                    assert payload["metrics"]["total"] == 1 and "evidence" not in payload["items"][0]
+                    page.locator("#meeting-filter").select_option("")
+                    page.locator("#kind-filter").select_option("")
                     page.get_by_role("button", name="Review queue").click()
                     expect(page.locator("#queue-title")).to_have_text("Review queue")
                     page.get_by_role("button", name="Inspect Schedule supplier follow-up").click()
@@ -68,6 +78,9 @@ def main():
                     expect(dialog.get_by_role("button", name="Approve for tracking")).to_be_enabled()
                     expect(dialog).to_contain_text("Metadata amended")
                     expect(dialog).to_contain_text("owner: Unassigned → Alex")
+                    with page.expect_download() as audit_download:
+                        dialog.get_by_role("link",name="Download audit CSV").click()
+                    assert "amend:" in audit_download.value.path().read_text()
                     dialog.get_by_role("button", name="Approve for tracking").click()
                     dialog.get_by_role("button", name="Mark completed").wait_for()
                     dialog.get_by_role("button", name="Mark completed").click()

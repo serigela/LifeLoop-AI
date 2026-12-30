@@ -10,6 +10,7 @@ from workflow.metrics import workflow_metrics
 from workflow.parser import parse_notes
 from workflow.report import build_report
 from workflow.query import filter_items
+from workflow.handoff import build_handoff
 from workflow.store import WorkflowStore
 
 
@@ -77,11 +78,14 @@ class DemoService:
         return {"items": rows, "metrics": workflow_metrics(rows),
                 "report": build_report(rows, self.today), "digest": reminder_digest(rows, self.today)}
 
-    def export_items(self, search="", status=None):
+    def export_items(self, search="", status=None, kind=None, meeting=None, owner=None):
         snapshot = self.snapshot()
         if status == "overdue":
-            return filter_items(snapshot["report"]["overdue"], search=search)
-        return filter_items(snapshot["items"], search=search, status=status)
+            return filter_items(snapshot["report"]["overdue"], search=search, kind=kind, meeting=meeting, owner=owner)
+        return filter_items(snapshot["items"], search=search, status=status, kind=kind, meeting=meeting, owner=owner)
+
+    def handoff(self, **filters):
+        return build_handoff(self.export_items(**filters), self.today)
 
     def preview(self, payload):
         items, warnings = extraction(payload)
@@ -120,7 +124,7 @@ class DemoService:
         if parsed and parsed.isoformat() != due:
             raise ValueError("deadline must use YYYY-MM-DD")
         with WorkflowStore(self.path) as store:
-            changed = store.amend(item_id, payload.get("actor"), owner=payload.get("owner") or None, due=parsed)
+            changed = store.amend(item_id, payload.get("actor"), owner=payload.get("owner") or None, due=parsed, expected_revision=payload.get("expected_revision"))
         return {"changed": changed}
 
     def transition(self, payload):
@@ -128,7 +132,7 @@ class DemoService:
         if not isinstance(action, str):
             raise ValueError("invalid action")
         with WorkflowStore(self.path) as store:
-            store.transition(self.item_id(payload), action, payload.get("actor"))
+            store.transition(self.item_id(payload), action, payload.get("actor"), expected_revision=payload.get("expected_revision"))
         return {"action": action}
 
     def audit(self, item_id):

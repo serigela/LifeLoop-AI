@@ -39,6 +39,9 @@ async function refresh() {
   $("metric-completed").textContent = metrics.status_counts.completed;
   $("metric-overdue").textContent = report.overdue.length;
   $("nav-count").textContent = metrics.status_counts.review;
+  const meetingFilter=$("meeting-filter"), previous=meetingFilter.value;
+  meetingFilter.replaceChildren(new Option("All meetings",""),...Array.from(new Set(state.items.map(x=>x.meeting_id))).sort().map(x=>new Option(x,x)));
+  if(Array.from(meetingFilter.options).some(x=>x.value===previous))meetingFilter.value=previous;
   renderQueue();
 }
 function setView(next) {
@@ -55,17 +58,20 @@ function renderQueue() {
   if (!state) return;
   const list = $("items"); list.replaceChildren();
   const terms = $("search").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const status = $("status-filter").value;
+  const status = $("status-filter").value, meeting=$("meeting-filter").value, kind=$("kind-filter").value;
   const params = new URLSearchParams();
   if($("search").value.trim()) params.set("search", $("search").value.trim());
   if(status!=="all") params.set("status", status);
+  if(meeting)params.set("meeting",meeting);if(kind)params.set("kind",kind);
   $("export-link").href = "/api/export" + (params.size ? "?" + params : "");
+  $("handoff-link").href = "/api/handoff" + (params.size ? "?" + params : "");
+  $("handoff-link").title = "Download filtered summary (without raw evidence)";
   $("export-link").title = "Export records matching the current queue filters";
   const overdue = new Set(state.report.overdue.map(x=>x.item_id));
   const rows = state.items.filter(x=>{
     const haystack = [x.title,x.owner,x.meeting_id,x.evidence].join(" ").toLowerCase();
     const matches = terms.every(term=>haystack.includes(term));
-    return matches && (status==="all" || (status==="overdue"?overdue.has(x.item_id):x.status===status));
+    return matches && (!meeting||x.meeting_id===meeting) && (!kind||x.kind===kind) && (status==="all" || (status==="overdue"?overdue.has(x.item_id):x.status===status));
   }).sort((a,b)=>(a.due||"9999").localeCompare(b.due||"9999")||a.title.localeCompare(b.title));
   $("queue-count").textContent = rows.length + " of " + state.items.length + " records";
   if(!rows.length) list.append(node("p","No matching work items.","empty"));
@@ -132,6 +138,7 @@ $("mode").addEventListener("change",toggleMode);
 $("load-sample").addEventListener("click",loadSample);
 $("search").addEventListener("input",renderQueue);
 $("status-filter").addEventListener("change",renderQueue);
+for(const id of ["meeting-filter","kind-filter"])$(id).addEventListener("change",renderQueue);
 for(const key of ["all","review","followups"]) $("nav-"+key).addEventListener("click",()=>setView(key));
 $("refresh").addEventListener("click",()=>refresh().then(()=>message("Records refreshed.")).catch(error=>message(error.message,true)));
 async function openDetail(id){
@@ -158,10 +165,12 @@ async function openDetail(id){
     const buttons=Array.from(actions.querySelectorAll("button"));
     const disabled=buttons.map(b=>b.disabled);buttons.forEach(b=>b.disabled=true);
     try{
-      const result=await api(path,payload);await refresh();
+      const result=await api(path,{...payload,expected_revision:row.revision});await refresh();
       if(activeItem===id&&$("detail-dialog").open)await openDetail(id);
       message(typeof success==="function"?success(result):success);
-    }catch(error){reportError(error);}
+    }catch(error){reportError(error);if(error.message.includes("changed since inspection")){
+      await refresh().catch(()=>{});localMessage.textContent+=" Close and reopen this item before retrying.";
+    }}
     finally{saving=false;buttons.forEach((b,i)=>b.disabled=disabled[i]);}
   }
   if(edit)actions.append(button("Save metadata",()=>mutate("/api/amend",
@@ -173,7 +182,9 @@ async function openDetail(id){
   if(row.status==="review"){
     const approve=button("Approve for tracking",()=>transition("approve"),"primary");approve.disabled=!row.owner||!row.due;actions.append(approve,button("Reject",()=>transition("reject"),"danger"));
   }else if(row.status==="open")actions.append(button("Mark completed",()=>transition("complete"),"primary"));
-  const auditContainer=node("div");body.append(node("h3","Audit history"),auditContainer);
+  const auditContainer=node("div"), auditLink=node("a","Download audit CSV","secondary");
+  auditLink.href="/api/audit/export?item_id="+encodeURIComponent(id);auditLink.download="workflow-audit.csv";
+  body.append(node("h3","Audit history"),auditLink,auditContainer);
   if(!$("detail-dialog").open)$("detail-dialog").showModal();
   try{const result=await api("/api/audit?item_id="+encodeURIComponent(id));if(activeItem!==id)return;for(const entry of result.audit){const div=node("div",undefined,"audit-row");const action=entry.action;
     if(action.startsWith("amend:")){
@@ -211,7 +222,7 @@ $("reset-demo").addEventListener("click",async()=>{
   resetting=true;$("reset-demo").disabled=true;updateSelection();
   try{
     await api("/api/reset",{confirm:true});
-    $("mode").value="tagged";$("search").value="";loadSample();setView("all");
+    $("mode").value="tagged";$("search").value="";$("meeting-filter").value="";$("kind-filter").value="";loadSample();setView("all");
     await refresh();message("Demo reset. Ready for another walkthrough.");
   }catch(error){message(error.message,true);}
   finally{resetting=false;$("reset-demo").disabled=false;updateSelection();}
