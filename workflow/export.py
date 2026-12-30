@@ -9,7 +9,9 @@ def safe_cell(value):
     if value is None:
         return ""
     value = str(value)
-    if value.lstrip().startswith(("=", "+", "-", "@")) or value.startswith(("\t", "\r", "\n")):
+    # Spreadsheet parsers can discard leading BOMs, whitespace, or control characters.
+    stripped = value.lstrip("\ufeff\u200b \t\r\n\v\f")
+    if stripped.startswith(("=", "+", "-", "@")) or value.startswith(("\t", "\r", "\n")):
         return "'" + value
     return value
 
