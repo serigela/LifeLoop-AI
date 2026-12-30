@@ -88,6 +88,7 @@ function renderPreview(result) {
     const cb=document.createElement("input");cb.type="checkbox";cb.checked=true;cb.value=row.item_id;
     cb.addEventListener("change",()=>{if(cb.checked)selected.add(row.item_id);else selected.delete(row.item_id);updateSelection();});
     const info=node("div");info.append(node("b",row.title),node("small",row.kind+" · "+(row.owner||"Unassigned")+" · "+(row.due||"No deadline")));
+    info.append(node("small", "Source: " + row.evidence, "preview-evidence"));
     if(row.review_reasons.length)info.append(node("div",row.review_reasons.join(" · "),"warning"));
     wrap.append(cb,info);list.append(wrap);
   }
@@ -116,6 +117,7 @@ $("import-button").addEventListener("click",async()=>{
   catch(error){message(error.message,true);}finally{importing=false;updateSelection();}
 });
 $("select-all").addEventListener("click",()=>{for(const cb of $("preview-items").querySelectorAll("input")){cb.checked=true;selected.add(cb.value);}updateSelection();});
+$("select-none").addEventListener("click",()=>{for(const cb of $("preview-items").querySelectorAll("input"))cb.checked=false;selected.clear();updateSelection();});
 for(const field of ["meeting","notes","candidates"]) $(field).addEventListener("input",invalidate);
 $("mode").addEventListener("change",toggleMode);
 $("load-sample").addEventListener("click",loadSample);
