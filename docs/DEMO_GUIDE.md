@@ -133,3 +133,19 @@ The browser smoke test covers keyboard-friendly named controls, recovery and
 workflow completion. Run `python3 scripts/browser_smoke.py` after installing
 Playwright and Chromium. The macOS job is a separate runner check; a cancelled
 runner is not evidence of a passing or failing application test.
+
+
+## Follow-up handoff walkthrough
+
+After completing an item, select a meeting and work type. Download CSV for a
+source-aware spreadsheet, or Handoff JSON for a structured integration example.
+The JSON excludes raw source evidence but may still contain sensitive task
+titles and owner names; it is a local download, never automatically transmitted.
+The item detail offers an item-scoped audit CSV. Use two browser tabs to explain
+how audit revisions prevent stale metadata edits. Read-only CLI queries require
+an existing database; they do not initialize or silently migrate one.
+
+Limits: this is a localhost proof of concept, not a multi-user authorization
+system. Reviewer names are labels rather than authenticated identities. Browser
+revisions detect competing mutations within a session; resetting the synthetic
+demo invalidates the working session history. Keep employer notes out of demos.
