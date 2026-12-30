@@ -149,3 +149,15 @@ Limits: this is a localhost proof of concept, not a multi-user authorization
 system. Reviewer names are labels rather than authenticated identities. Browser
 revisions detect competing mutations within a session; resetting the synthetic
 demo invalidates the working session history. Keep employer notes out of demos.
+
+### Ready handoff and revision safety
+
+Use **Ready handoff** to download only open records with an owner and deadline.
+The general **Handoff JSON** includes review and closed records; both exports
+respect queue filters and omit the raw evidence field (titles may still contain
+sensitive information). No external service receives the export. Use **Clear
+filters** to restore the full queue. The CLI equivalent is
+`python workflow_cli.py --db PATH handoff --ready`.
+A duplicate with differing evidence preserves the original and returns a
+warning. Resetting the disposable dataset advances audit revisions, so a tab
+opened before reset cannot silently amend a newly restored item.
