@@ -69,10 +69,19 @@ class WorkflowStore:
             return self._insert_items(items)
 
     def list_items(self):
-        rows = self.connection.execute("SELECT * FROM items ORDER BY meeting_id, item_id")
+        rows = self.connection.execute("SELECT items.*, COALESCE((SELECT MAX(id) FROM audit WHERE audit.item_id=items.item_id),0) AS revision FROM items ORDER BY meeting_id, item_id")
         return [dict(row) for row in rows]
 
-    def amend(self, item_id, actor, *, owner=None, due=None):
+    def _check_revision(self, item_id, expected_revision):
+        if expected_revision is None:
+            return
+        if type(expected_revision) is not int or expected_revision < 0:
+            raise ValueError("invalid item revision")
+        actual = self.connection.execute("SELECT COALESCE(MAX(id),0) FROM audit WHERE item_id=?", (item_id,)).fetchone()[0]
+        if actual != expected_revision:
+            raise ValueError("item changed since inspection; refresh and inspect again")
+
+    def amend(self, item_id, actor, *, owner=None, due=None, expected_revision=None):
         """Correct missing metadata without replacing provenance or source identity."""
         if not isinstance(actor, str) or not actor.strip() or len(actor.strip()) > 200:
             raise ValueError("actor must be 1–200 characters")
@@ -83,6 +92,8 @@ class WorkflowStore:
         if owner is None and due is None:
             raise ValueError("provide owner or due")
         with self.connection:
+            self.connection.execute("BEGIN IMMEDIATE")
+            self._check_revision(item_id, expected_revision)
             row = self.connection.execute("SELECT * FROM items WHERE item_id=?", (item_id,)).fetchone()
             if row is None or row["status"] not in {"review", "open"}:
                 raise ValueError("item not found or closed")
@@ -100,7 +111,7 @@ class WorkflowStore:
             self._audit(item_id, "amend:" + payload, actor.strip())
             return True
 
-    def transition(self, item_id, action, actor):
+    def transition(self, item_id, action, actor, *, expected_revision=None):
         if not isinstance(actor, str) or not actor.strip() or len(actor.strip()) > 200:
             raise ValueError("actor must be 1–200 characters")
         transitions = {"approve": ("review", "open"), "reject": ("review", "rejected"),
@@ -109,6 +120,8 @@ class WorkflowStore:
             raise ValueError("unsupported action")
         before, after = transitions[action]
         with self.connection:
+            self.connection.execute("BEGIN IMMEDIATE")
+            self._check_revision(item_id, expected_revision)
             extra = " AND owner IS NOT NULL AND trim(owner) <> '' AND due IS NOT NULL" if action == "approve" else ""
             cursor = self.connection.execute(
                 "UPDATE items SET status=? WHERE item_id=? AND status=?" + extra,
