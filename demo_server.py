@@ -12,6 +12,7 @@ import tempfile
 from urllib.parse import parse_qs, urlsplit
 
 from workflow.demo_service import DemoService
+from workflow.json_input import load_json
 from workflow.export import export_csv, export_audit
 
 ASSETS = Path(__file__).resolve().parent / "presentation"
@@ -133,7 +134,7 @@ class DemoHandler(BaseHTTPRequestHandler):
             raw = self.rfile.read(length)
             if len(raw) != length:
                 raise ValueError("Incomplete JSON request")
-            payload = json.loads(raw)
+            payload = load_json(raw)
             if not isinstance(payload, dict):
                 raise ValueError("expected a JSON object")
             service = self.server.service
