@@ -12,7 +12,7 @@ import tempfile
 from urllib.parse import parse_qs, urlsplit
 
 from workflow.demo_service import DemoService
-from workflow.export import export_csv
+from workflow.export import export_csv, export_audit
 
 ASSETS = Path(__file__).resolve().parent / "presentation"
 MAX_BODY = 500_000
@@ -83,6 +83,11 @@ class DemoHandler(BaseHTTPRequestHandler):
                                      "proposal_sample": service.proposal_sample(), "can_reset": service.disposable})
             elif url.path == "/api/state":
                 self.send_json(200, service.snapshot())
+            elif url.path == "/api/audit/export":
+                item_id = parse_qs(url.query).get("item_id", [""])[0]
+                service.item_id({"item_id": item_id})
+                self.send_data(200, export_audit(service.audit(item_id)).encode(),
+                               "text/csv; charset=utf-8", "workflow-audit.csv")
             elif url.path == "/api/audit":
                 item_id = parse_qs(url.query).get("item_id", [""])[0]
                 self.send_json(200, {"audit": service.audit(item_id)})

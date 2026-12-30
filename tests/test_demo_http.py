@@ -53,6 +53,13 @@ class DemoHTTPTests(unittest.TestCase):
         self.assertTrue(all(row["status"] == "review" for row in rows))
         self.assertEqual(self.request("GET", "/api/export?status=unknown")[0], 400)
 
+    def test_audit_download_is_scoped_to_item(self):
+        item = self.request("GET", "/api/state")[1]["items"][0]
+        status, data = self.request("GET", "/api/audit/export?item_id=" + item["item_id"])
+        self.assertEqual(status, 200)
+        self.assertIn(item["item_id"].encode(), data)
+        self.assertEqual(self.request("GET", "/api/audit/export?item_id=bad")[0], 400)
+
     def test_filtered_handoff_is_read_only(self):
         status, result = self.request("GET", "/api/handoff?status=review")
         self.assertEqual(status, 200)
