@@ -10,7 +10,7 @@
   <aside class="sidebar">
     <a class="brand" href="/" aria-label="LifeLoop home"><span class="logo" aria-hidden="true">L</span><span>LifeLoop<small>WORKFLOW</small></span></a>
     <nav aria-label="Workspace navigation">
-      <button class="nav active" id="nav-all">Workspace</button>
+      <button class="nav active" id="nav-all" aria-current="page">Workspace</button>
       <button class="nav" id="nav-review">Review queue <span id="nav-count">0</span></button>
       <button class="nav" id="nav-followups">Follow-ups</button>
     </nav>
@@ -53,10 +53,10 @@
     </section>
     <footer>LifeLoop AI · Local proof of concept · Human review before decisions are tracked</footer>
   </main>
-  <dialog id="detail-dialog"><div class="dialog-head"><div><p class="eyebrow" id="detail-kind"></p><h2 id="detail-title"></h2></div><button class="quiet close" id="close-detail" aria-label="Close detail">×</button></div>
+  <dialog id="detail-dialog" aria-labelledby="detail-title"><div class="dialog-head"><div><p class="eyebrow" id="detail-kind"></p><h2 id="detail-title"></h2></div><button class="quiet close" id="close-detail" aria-label="Close detail">×</button></div>
     <div id="detail-body"></div><div class="dialog-actions" id="detail-actions"></div>
   </dialog>
-  <dialog id="digest-dialog"><div class="dialog-head"><div><p class="eyebrow">FOLLOW-UPS</p><h2>Reminder preview</h2></div><button class="quiet close" id="close-digest" aria-label="Close reminders">×</button></div><p class="hint">Local preview only. Nothing is sent.</p><div id="digest-body"></div></dialog>
+  <dialog id="digest-dialog" aria-labelledby="digest-title"><div class="dialog-head"><div><p class="eyebrow">FOLLOW-UPS</p><h2 id="digest-title">Reminder preview</h2></div><button class="quiet close" id="close-digest" aria-label="Close reminders">×</button></div><p class="hint">Local preview only. Nothing is sent.</p><div id="digest-body"></div></dialog>
   <script src="/app.js" defer></script>
 </body>
 </html>

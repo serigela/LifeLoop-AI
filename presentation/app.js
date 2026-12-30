@@ -43,7 +43,9 @@ async function refresh() {
 }
 function setView(next) {
   view = next;
-  for(const key of ["all","review","followups"]) $("nav-"+key).classList.toggle("active",key===next);
+  for(const key of ["all","review","followups"]) {
+    const nav=$("nav-"+key);nav.classList.toggle("active",key===next);nav.setAttribute("aria-current",key===next?"page":"false");
+  }
   $("status-filter").value = next==="review"?"review":next==="followups"?"open":"all";
   $("queue-title").textContent = next==="review"?"Review queue":next==="followups"?"Follow-ups":"Work items";
   $("queue-subtitle").textContent = next==="review"?"Check evidence and complete missing details before approval.":next==="followups"?"Open items, ordered by deadline.":"Track decisions and action items.";
@@ -146,7 +148,7 @@ async function openDetail(id){
   }
   const owner=field("Owner",row.owner,"text"),due=field("Deadline",row.due,"date");owner.maxLength=200;
   body.append(labels);
-  const actorLabel=node("label","Reviewer label");const actor=document.createElement("input");actor.value="Demo reviewer";actor.required=true;actorLabel.append(actor);
+  const actorLabel=node("label","Reviewer label");const actor=document.createElement("input");actor.value="Demo reviewer";actor.required=true;actor.maxLength=200;actorLabel.append(actor);
   if(edit)body.append(actorLabel,node("p","This label is recorded for the demo audit; it is not an authenticated identity.","hint"));
   if(row.status==="review"&&(!row.owner||!row.due))body.append(node("p","Correct the missing owner and deadline, then approve.","warning"));
   let saving=false;
