@@ -7,6 +7,7 @@ from pathlib import Path
 import sqlite3
 
 from workflow.batch import prepare_batch
+from workflow.json_input import load_json
 from workflow.candidates import validate_candidates
 from workflow.digest import reminder_digest
 from workflow.export import export_csv
@@ -64,7 +65,7 @@ def main(argv=None):
             elif args.command == "proposals":
                 items, warnings = validate_candidates(args.meeting_id,
                     args.notes.read_text(encoding="utf-8-sig"),
-                    json.loads(args.json_file.read_text(encoding="utf-8-sig")))
+                    load_json(args.json_file.read_text(encoding="utf-8-sig")))
             else:
                 parsed = parse_notes(args.meeting_id, args.file.read_text(encoding="utf-8-sig"))
                 items, warnings = parsed.items, parsed.warnings
