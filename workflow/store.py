@@ -20,6 +20,10 @@ class WorkflowStore:
                 id INTEGER PRIMARY KEY, item_id TEXT NOT NULL REFERENCES items(item_id),
                 action TEXT NOT NULL, actor TEXT NOT NULL, timestamp TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS audit_sequence (
+                singleton INTEGER PRIMARY KEY CHECK (singleton=1), last_id INTEGER NOT NULL
+            );
+            INSERT OR IGNORE INTO audit_sequence SELECT 1, COALESCE(MAX(id),0) FROM audit;
             CREATE INDEX IF NOT EXISTS items_status_due ON items(status, due);
             CREATE INDEX IF NOT EXISTS audit_item_id ON audit(item_id, id);
         """)
@@ -40,8 +44,10 @@ class WorkflowStore:
         self.connection.close()
 
     def _audit(self, item_id, action, actor):
-        self.connection.execute("INSERT INTO audit(item_id, action, actor, timestamp) VALUES (?, ?, ?, ?)",
-                                (item_id, action, actor, datetime.now(timezone.utc).isoformat()))
+        self.connection.execute("UPDATE audit_sequence SET last_id=last_id+1 WHERE singleton=1")
+        revision = self.connection.execute("SELECT last_id FROM audit_sequence WHERE singleton=1").fetchone()[0]
+        self.connection.execute("INSERT INTO audit(id, item_id, action, actor, timestamp) VALUES (?, ?, ?, ?, ?)",
+                                (revision, item_id, action, actor, datetime.now(timezone.utc).isoformat()))
 
     def _insert_items(self, items):
         created = 0
