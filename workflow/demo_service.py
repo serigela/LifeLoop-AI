@@ -79,13 +79,23 @@ class DemoService:
             created = store.import_items(item for item in items if item.item_id in selected)
         return {"created": created, "duplicates": len(selected) - created, "warnings": list(warnings)}
 
+    @staticmethod
+    def item_id(payload):
+        value = payload.get("item_id")
+        if not isinstance(value, str) or len(value) != 64 or any(c not in "0123456789abcdef" for c in value):
+            raise ValueError("invalid work item identifier")
+        return value
+
     def amend(self, payload):
+        item_id = self.item_id(payload)
         due = payload.get("due") or None
         if due is not None and not isinstance(due, str):
             raise ValueError("deadline must be a date string")
+        parsed = date.fromisoformat(due) if due else None
+        if parsed and parsed.isoformat() != due:
+            raise ValueError("deadline must use YYYY-MM-DD")
         with WorkflowStore(self.path) as store:
-            changed = store.amend(payload.get("item_id"), payload.get("actor"), owner=payload.get("owner") or None,
-                                  due=date.fromisoformat(due) if due else None)
+            changed = store.amend(item_id, payload.get("actor"), owner=payload.get("owner") or None, due=parsed)
         return {"changed": changed}
 
     def transition(self, payload):
@@ -93,7 +103,7 @@ class DemoService:
         if not isinstance(action, str):
             raise ValueError("invalid action")
         with WorkflowStore(self.path) as store:
-            store.transition(payload.get("item_id"), action, payload.get("actor"))
+            store.transition(self.item_id(payload), action, payload.get("actor"))
         return {"action": action}
 
     def audit(self, item_id):

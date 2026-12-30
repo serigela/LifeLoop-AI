@@ -95,6 +95,13 @@ class DemoHTTPTests(unittest.TestCase):
         self.assertEqual(self.request("POST", "/api/reset", {"confirm": True})[0], 400)
         self.assertEqual(len(self.request("GET", "/api/state")[1]["items"]), 4)
 
+    def test_mutation_validates_identifier_actor_and_iso_date(self):
+        row = self.request("GET", "/api/state")[1]["items"][0]
+        base = {"item_id": row["item_id"], "actor": "Demo reviewer", "owner": "Alex"}
+        for patch in ({"item_id": []}, {"actor": "x" * 201}, {"due": "20270115"}):
+            self.assertEqual(self.request("POST", "/api/amend", {**base, **patch})[0], 400)
+        self.assertEqual(len(self.request("GET", "/api/audit?item_id=" + row["item_id"])[1]["audit"]), 1)
+
     def test_invalid_http_framing_is_rejected(self):
         for headers in ({"Content-Length": "-1"}, {"Content-Length": "9999999"}, {"Transfer-Encoding": "chunked"}):
             with self.subTest(headers=headers):
