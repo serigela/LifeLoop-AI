@@ -165,10 +165,12 @@ async function openDetail(id){
     const buttons=Array.from(actions.querySelectorAll("button"));
     const disabled=buttons.map(b=>b.disabled);buttons.forEach(b=>b.disabled=true);
     try{
-      const result=await api(path,payload);await refresh();
+      const result=await api(path,{...payload,expected_revision:row.revision});await refresh();
       if(activeItem===id&&$("detail-dialog").open)await openDetail(id);
       message(typeof success==="function"?success(result):success);
-    }catch(error){reportError(error);}
+    }catch(error){reportError(error);if(error.message.includes("changed since inspection")){
+      await refresh().catch(()=>{});localMessage.textContent+=" Close and reopen this item before retrying.";
+    }}
     finally{saving=false;buttons.forEach((b,i)=>b.disabled=disabled[i]);}
   }
   if(edit)actions.append(button("Save metadata",()=>mutate("/api/amend",
