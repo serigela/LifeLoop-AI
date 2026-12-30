@@ -20,6 +20,10 @@ class WorkflowStore:
                 id INTEGER PRIMARY KEY, item_id TEXT NOT NULL REFERENCES items(item_id),
                 action TEXT NOT NULL, actor TEXT NOT NULL, timestamp TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS audit_sequence (
+                singleton INTEGER PRIMARY KEY CHECK (singleton=1), last_id INTEGER NOT NULL
+            );
+            INSERT OR IGNORE INTO audit_sequence SELECT 1, COALESCE(MAX(id),0) FROM audit;
             CREATE INDEX IF NOT EXISTS items_status_due ON items(status, due);
             CREATE INDEX IF NOT EXISTS audit_item_id ON audit(item_id, id);
         """)
@@ -40,10 +44,12 @@ class WorkflowStore:
         self.connection.close()
 
     def _audit(self, item_id, action, actor):
-        self.connection.execute("INSERT INTO audit(item_id, action, actor, timestamp) VALUES (?, ?, ?, ?)",
-                                (item_id, action, actor, datetime.now(timezone.utc).isoformat()))
+        self.connection.execute("UPDATE audit_sequence SET last_id=last_id+1 WHERE singleton=1")
+        revision = self.connection.execute("SELECT last_id FROM audit_sequence WHERE singleton=1").fetchone()[0]
+        self.connection.execute("INSERT INTO audit(id, item_id, action, actor, timestamp) VALUES (?, ?, ?, ?, ?)",
+                                (revision, item_id, action, actor, datetime.now(timezone.utc).isoformat()))
 
-    def _insert_items(self, items):
+    def _insert_items(self, items, conflicts=None):
         created = 0
         for item in items:
             status = "review" if item.review_reasons else "open"
@@ -55,7 +61,17 @@ class WorkflowStore:
             if cursor.rowcount:
                 created += 1
                 self._audit(item.item_id, "imported", "system")
+            elif conflicts is not None:
+                row = self.connection.execute("SELECT evidence, source_kind FROM items WHERE item_id=?", (item.item_id,)).fetchone()
+                if row["evidence"] != item.evidence or row["source_kind"] != ("proposal" if item.requires_review else "tagged"):
+                    conflicts.append(item.item_id)
         return created
+
+    def import_with_conflicts(self, items):
+        conflicts = []
+        with self.connection:
+            count = self._insert_items(items, conflicts)
+        return count, conflicts
 
     def import_items(self, items):
         with self.connection:

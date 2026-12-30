@@ -84,8 +84,8 @@ class DemoService:
             return filter_items(snapshot["report"]["overdue"], search=search, kind=kind, meeting=meeting, owner=owner)
         return filter_items(snapshot["items"], search=search, status=status, kind=kind, meeting=meeting, owner=owner)
 
-    def handoff(self, **filters):
-        return build_handoff(self.export_items(**filters), self.today)
+    def handoff(self, *, ready_only=False, **filters):
+        return build_handoff(self.export_items(**filters), self.today, ready_only=ready_only)
 
     def preview(self, payload):
         items, warnings = extraction(payload)
@@ -105,8 +105,9 @@ class DemoService:
         if not selected <= {item.item_id for item in items}:
             raise ValueError("preview is stale; extract the notes again")
         with WorkflowStore(self.path) as store:
-            created = store.import_items(item for item in items if item.item_id in selected)
-        return {"created": created, "duplicates": len(selected) - created, "warnings": list(warnings)}
+            created, conflicts = store.import_with_conflicts(item for item in items if item.item_id in selected)
+        return {"created": created, "duplicates": len(selected) - created, "conflict_ids": conflicts, "warnings": list(warnings) +
+                (["Existing item evidence differs; original records were preserved."] if conflicts else [])}
 
     @staticmethod
     def item_id(payload):
@@ -117,14 +118,17 @@ class DemoService:
 
     def amend(self, payload):
         item_id = self.item_id(payload)
-        due = payload.get("due") or None
+        due = payload.get("due")
+        owner = payload.get("owner")
+        if owner is not None and not isinstance(owner, str):
+            raise ValueError("owner must be text")
         if due is not None and not isinstance(due, str):
             raise ValueError("deadline must be a date string")
         parsed = date.fromisoformat(due) if due else None
         if parsed and parsed.isoformat() != due:
             raise ValueError("deadline must use YYYY-MM-DD")
         with WorkflowStore(self.path) as store:
-            changed = store.amend(item_id, payload.get("actor"), owner=payload.get("owner") or None, due=parsed, expected_revision=payload.get("expected_revision"))
+            changed = store.amend(item_id, payload.get("actor"), owner=owner or None, due=parsed, expected_revision=payload.get("expected_revision"))
         return {"changed": changed}
 
     def transition(self, payload):

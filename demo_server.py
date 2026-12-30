@@ -12,6 +12,7 @@ import tempfile
 from urllib.parse import parse_qs, urlsplit
 
 from workflow.demo_service import DemoService
+from workflow.json_input import load_json
 from workflow.export import export_csv, export_audit
 
 ASSETS = Path(__file__).resolve().parent / "presentation"
@@ -101,9 +102,12 @@ class DemoHandler(BaseHTTPRequestHandler):
                 if any(value is not None and len(value) > 200 for value in filters.values()):
                     raise ValueError("Filter is too long")
                 if url.path == "/api/handoff":
-                    result = service.handoff(search=search, status=status, **filters)
+                    scope = params.get("scope", ["summary"])[0]
+                    if scope not in {"summary", "ready"}:
+                        raise ValueError("Unknown handoff scope")
+                    result = service.handoff(search=search, status=status, ready_only=scope == "ready", **filters)
                     self.send_data(200, json.dumps(result, ensure_ascii=False, indent=2).encode(),
-                                   "application/json; charset=utf-8", "workflow-handoff.json")
+                                   "application/json; charset=utf-8", "workflow-ready-handoff.json" if scope == "ready" else "workflow-handoff.json")
                 else:
                     csv = export_csv(service.export_items(search, status, **filters)).encode("utf-8")
                     self.send_data(200, csv, "text/csv; charset=utf-8", "workflow.csv")
@@ -133,7 +137,7 @@ class DemoHandler(BaseHTTPRequestHandler):
             raw = self.rfile.read(length)
             if len(raw) != length:
                 raise ValueError("Incomplete JSON request")
-            payload = json.loads(raw)
+            payload = load_json(raw)
             if not isinstance(payload, dict):
                 raise ValueError("expected a JSON object")
             service = self.server.service

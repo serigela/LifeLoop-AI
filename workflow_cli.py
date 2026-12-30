@@ -7,10 +7,12 @@ from pathlib import Path
 import sqlite3
 
 from workflow.batch import prepare_batch
+from workflow.json_input import load_json
 from workflow.candidates import validate_candidates
 from workflow.digest import reminder_digest
 from workflow.export import export_csv
 from workflow.metrics import workflow_metrics
+from workflow.handoff import build_handoff
 from workflow.parser import parse_notes
 from workflow.query import filter_items
 from workflow.report import build_report
@@ -37,13 +39,16 @@ def main(argv=None):
     for name in ("report", "digest"):
         sub = commands.add_parser(name)
         sub.add_argument("--as-of", type=date.fromisoformat, default=None)
-    for name in ("list", "export"):
+    for name in ("list", "export", "handoff"):
         sub = commands.add_parser(name)
         sub.add_argument("--search", default="")
         sub.add_argument("--status", choices=["review", "open", "completed", "rejected"])
         sub.add_argument("--owner")
         sub.add_argument("--kind", choices=["task", "decision"])
         sub.add_argument("--meeting")
+        if name == "handoff":
+            sub.add_argument("--ready", action="store_true")
+            sub.add_argument("--as-of", type=date.fromisoformat)
     commands.add_parser("metrics")
     review = commands.add_parser("review")
     review.add_argument("item_id")
@@ -64,7 +69,7 @@ def main(argv=None):
             elif args.command == "proposals":
                 items, warnings = validate_candidates(args.meeting_id,
                     args.notes.read_text(encoding="utf-8-sig"),
-                    json.loads(args.json_file.read_text(encoding="utf-8-sig")))
+                    load_json(args.json_file.read_text(encoding="utf-8-sig")))
             else:
                 parsed = parse_notes(args.meeting_id, args.file.read_text(encoding="utf-8-sig"))
                 items, warnings = parsed.items, parsed.warnings
@@ -72,7 +77,7 @@ def main(argv=None):
             if args.command == "import" or getattr(args, "commit", False):
                 with WorkflowStore(args.db) as store:
                     output["created"] = store.import_items(items)
-        elif args.command in {"report", "digest", "metrics", "list", "export"}:
+        elif args.command in {"report", "digest", "metrics", "list", "export", "handoff"}:
             rows=read_items(args.db)
             if args.command=="report": output=build_report(rows,args.as_of)
             elif args.command=="digest": output=reminder_digest(rows,args.as_of)
@@ -81,6 +86,8 @@ def main(argv=None):
                 output=filter_items(rows,search=args.search,status=args.status,owner=args.owner,kind=args.kind,meeting=args.meeting)
                 if args.command=="export":
                     print(export_csv(output),end="");return
+                if args.command=="handoff":
+                    output=build_handoff(output,args.as_of or date.today(),ready_only=args.ready)
         else:
             with WorkflowStore(args.db) as store:
                 if args.command == "review":

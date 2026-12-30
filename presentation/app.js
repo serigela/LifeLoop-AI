@@ -42,6 +42,9 @@ async function refresh() {
   const meetingFilter=$("meeting-filter"), previous=meetingFilter.value;
   meetingFilter.replaceChildren(new Option("All meetings",""),...Array.from(new Set(state.items.map(x=>x.meeting_id))).sort().map(x=>new Option(x,x)));
   if(Array.from(meetingFilter.options).some(x=>x.value===previous))meetingFilter.value=previous;
+  const ownerFilter=$("owner-filter"), oldOwner=ownerFilter.value;
+  ownerFilter.replaceChildren(new Option("All owners",""),...Array.from(new Set(state.items.map(x=>x.owner).filter(Boolean))).sort().map(x=>new Option(x,x)));
+  if(Array.from(ownerFilter.options).some(x=>x.value===oldOwner))ownerFilter.value=oldOwner;
   renderQueue();
 }
 function setView(next) {
@@ -58,20 +61,23 @@ function renderQueue() {
   if (!state) return;
   const list = $("items"); list.replaceChildren();
   const terms = $("search").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const status = $("status-filter").value, meeting=$("meeting-filter").value, kind=$("kind-filter").value;
+  const status = $("status-filter").value, meeting=$("meeting-filter").value, kind=$("kind-filter").value, owner=$("owner-filter").value;
   const params = new URLSearchParams();
   if($("search").value.trim()) params.set("search", $("search").value.trim());
   if(status!=="all") params.set("status", status);
-  if(meeting)params.set("meeting",meeting);if(kind)params.set("kind",kind);
+  if(meeting)params.set("meeting",meeting);if(kind)params.set("kind",kind);if(owner)params.set("owner",owner);
   $("export-link").href = "/api/export" + (params.size ? "?" + params : "");
   $("handoff-link").href = "/api/handoff" + (params.size ? "?" + params : "");
+  const readyParams=new URLSearchParams(params);readyParams.set("scope","ready");
+  $("ready-handoff-link").href="/api/handoff?"+readyParams;
+  $("ready-handoff-link").title="Download open, assigned and dated items only";
   $("handoff-link").title = "Download filtered summary (without raw evidence)";
   $("export-link").title = "Export records matching the current queue filters";
   const overdue = new Set(state.report.overdue.map(x=>x.item_id));
   const rows = state.items.filter(x=>{
     const haystack = [x.title,x.owner,x.meeting_id,x.evidence].join(" ").toLowerCase();
     const matches = terms.every(term=>haystack.includes(term));
-    return matches && (!meeting||x.meeting_id===meeting) && (!kind||x.kind===kind) && (status==="all" || (status==="overdue"?overdue.has(x.item_id):x.status===status));
+    return matches && (!meeting||x.meeting_id===meeting) && (!kind||x.kind===kind) && (!owner||(x.owner||"").toLowerCase()===owner.toLowerCase()) && (status==="all" || (status==="overdue"?overdue.has(x.item_id):x.status===status));
   }).sort((a,b)=>(a.due||"9999").localeCompare(b.due||"9999")||a.title.localeCompare(b.title));
   $("queue-count").textContent = rows.length + " of " + state.items.length + " records";
   if(!rows.length) list.append(node("p","No matching work items.","empty"));
@@ -138,7 +144,12 @@ $("mode").addEventListener("change",toggleMode);
 $("load-sample").addEventListener("click",loadSample);
 $("search").addEventListener("input",renderQueue);
 $("status-filter").addEventListener("change",renderQueue);
-for(const id of ["meeting-filter","kind-filter"])$(id).addEventListener("change",renderQueue);
+$("clear-filters").addEventListener("click",()=>{
+  for(const id of ["search","meeting-filter","kind-filter","owner-filter"])$(id).value="";
+  setView("all");
+  $("search").focus();
+});
+for(const id of ["meeting-filter","kind-filter","owner-filter"])$(id).addEventListener("change",renderQueue);
 for(const key of ["all","review","followups"]) $("nav-"+key).addEventListener("click",()=>setView(key));
 $("refresh").addEventListener("click",()=>refresh().then(()=>message("Records refreshed.")).catch(error=>message(error.message,true)));
 async function openDetail(id){
@@ -222,7 +233,7 @@ $("reset-demo").addEventListener("click",async()=>{
   resetting=true;$("reset-demo").disabled=true;updateSelection();
   try{
     await api("/api/reset",{confirm:true});
-    $("mode").value="tagged";$("search").value="";$("meeting-filter").value="";$("kind-filter").value="";loadSample();setView("all");
+    $("mode").value="tagged";$("search").value="";$("meeting-filter").value="";$("kind-filter").value="";$("owner-filter").value="";loadSample();setView("all");
     await refresh();message("Demo reset. Ready for another walkthrough.");
   }catch(error){message(error.message,true);}
   finally{resetting=false;$("reset-demo").disabled=false;updateSelection();}

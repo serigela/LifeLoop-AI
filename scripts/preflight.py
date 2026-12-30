@@ -66,12 +66,17 @@ def run():
                 check(b"amend:" in ask("/api/audit/export?item_id=" + id_), "Audit download incomplete.")
                 handoff=ask("/api/handoff?status=completed")
                 check(handoff["metrics"]["total"] == 1 and "evidence" not in handoff["items"][0], "Handoff scope failed.")
+                ready=ask("/api/handoff?scope=ready")
+                check(ready["scope"] == "ready" and ready["items"] and all(x["status"]=="open" and x["owner"] and x["due"] for x in ready["items"]), "Ready handoff failed.")
                 check(b"Schedule supplier follow-up" in ask("/api/export"), "Missing CSV record.")
                 proposal = session["proposal_sample"]
                 grounded = ask("/api/preview", proposal)
                 check(len(grounded["items"]) == 2 and all(x["review_reasons"] for x in grounded["items"]), "Proposal validation failed.")
+                old_revisions={x["item_id"]:x["revision"] for x in ask("/api/state")["items"]}
                 check(ask("/api/reset", {"confirm": True})["created"] == 4, "Demo reset failed.")
-                check(len(ask("/api/state")["items"]) == 4, "Reset did not restore the starting state.")
+                restored=ask("/api/state")["items"]
+                check(len(restored) == 4, "Reset did not restore the starting state.")
+                check(all(x["revision"] > old_revisions[x["item_id"]] for x in restored), "Reset reused stale revisions.")
             finally:
                 server.shutdown()
                 thread.join(timeout=2)
