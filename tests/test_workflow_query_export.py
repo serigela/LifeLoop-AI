@@ -29,3 +29,4 @@ class QueryExportTests(unittest.TestCase):
         rows = list(csv.DictReader(io.StringIO(export_csv(self.rows))))
         self.assertEqual(rows[0]["title"], "'=FORMULA()")
         self.assertEqual(rows[0]["due"], "")
+        self.assertIn("source_kind", rows[0])

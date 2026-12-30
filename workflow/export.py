@@ -2,7 +2,7 @@
 import csv
 import io
 
-FIELDS = ("item_id", "meeting_id", "kind", "title", "owner", "due", "status", "evidence")
+FIELDS = ("item_id", "meeting_id", "kind", "title", "owner", "due", "status", "source_kind", "evidence")
 
 
 def safe_cell(value):
